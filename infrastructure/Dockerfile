@@ -4,6 +4,7 @@ WORKDIR /app
 # npm needs every workspace manifest to validate the lockfile, even ones not installed here
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
+COPY apps/agent/package.json apps/agent/
 COPY apps/web/package.json apps/web/
 COPY packages/config/package.json packages/config/
 COPY packages/shared/package.json packages/shared/

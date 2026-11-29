@@ -91,3 +91,6 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# LangGraph Agent Server local dev storage
+.langgraph_api/

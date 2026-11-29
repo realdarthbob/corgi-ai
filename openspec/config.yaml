@@ -1,0 +1,39 @@
+schema: spec-driven
+
+# Project facts and conventions are NOT repeated here: AGENTS.md is always loaded and the skills
+# under .agents/skills/ are authoritative. This file holds only the OpenSpec-specific delta —
+# what an artifact must contain, and how apply and archive are conducted.
+
+# Per-artifact rules. Artifact ids for the spec-driven schema: proposal, specs, design, tasks.
+rules:
+  proposal:
+    - State explicitly what is out of scope, so implementers do not widen it
+  design:
+    - Record findings about pinned, experimental or surprising third-party APIs, including what
+      was verified rather than assumed, so the next change does not rediscover them
+  tasks:
+    - Name the owning agent for each task - corgi-api-impl for apps/api, corgi-agent-impl for
+      apps/agent, corgi-web-impl for apps/web - or mark it as planning or documentation work
+    - Give every task a verification command that passes with no credentials, database or network
+    - Order tasks so each one leaves `npm run check` green, rather than leaving the repo broken
+      between tasks
+    - Pair any task that changes architecture with a documentation task covering AGENTS.md and
+      the affected skill
+
+# Advisory guidance for how apply and archive are conducted.
+operations:
+  apply:
+    guidance:
+      - Dispatch each task to the agent that owns its workspace - corgi-api-impl for apps/api,
+        corgi-agent-impl for apps/agent, corgi-web-impl for apps/web - instead of implementing
+        it inline
+      - Run tasks for different workspaces in parallel when they are independent; keep tasks that
+        touch the same files sequential
+      - Ask corgi-reviewer to review the work before reporting the change complete, and report its
+        findings rather than only that it ran
+      - Tick a task only after running its own stated verification command and seeing it pass
+  archive:
+    guidance:
+      - Check that AGENTS.md and the skills under .agents/skills/ describe the architecture the
+        change actually leaves behind
+      - Check that no task is left unticked while its code is already written, and say so if it is

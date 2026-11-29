@@ -3,21 +3,40 @@ import assert from 'node:assert/strict';
 import Fastify from 'fastify';
 import { healthResponseSchema } from '@corgi-ai/shared';
 import { initApi } from '@/api.ts';
+import type { HealthCheckedDatabase } from '@/routes/health.ts';
 
-async function buildApp() {
+const reachable: HealthCheckedDatabase = { ping: () => Promise.resolve() };
+const unreachable: HealthCheckedDatabase = {
+  ping: async () => {
+    throw new Error('connect ECONNREFUSED postgres://corgi:secret@db:5432/corgi_api');
+  }
+};
+
+async function buildApp(database: HealthCheckedDatabase = reachable) {
   const app = Fastify();
-  await initApi(app);
+  await initApi(app, { database });
   return app;
 }
 
-test('GET /api/v1/health returns 200 ok', async (t) => {
-  const app = await buildApp();
+test('GET /api/v1/health returns 200 ok when the database answers', async (t) => {
+  const app = await buildApp(reachable);
   t.after(() => app.close());
 
   const res = await app.inject({ method: 'GET', url: '/api/v1/health' });
 
   assert.equal(res.statusCode, 200);
   assert.deepEqual(healthResponseSchema.parse(res.json()), { status: 'ok' });
+});
+
+test('GET /api/v1/health returns 503 error without details when the database fails', async (t) => {
+  const app = await buildApp(unreachable);
+  t.after(() => app.close());
+
+  const res = await app.inject({ method: 'GET', url: '/api/v1/health' });
+
+  assert.equal(res.statusCode, 503);
+  assert.deepEqual(res.json(), { status: 'error' });
+  assert.doesNotMatch(res.body, /ECONNREFUSED|secret|postgres:/);
 });
 
 test('GET / returns running status', async (t) => {

@@ -1,14 +1,18 @@
 import { z } from 'zod';
+import { parseEnv, type Env } from '@/env.schema.ts';
 
-const envSchema = z.object({
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  HOST: z.string().min(1).default('0.0.0.0')
-});
-
-export type Env = z.infer<typeof envSchema>;
-
-export function parseEnv(source: Record<string, string | undefined>): Env {
-  return envSchema.parse(source);
+// Validated at import: anything that imports this fails fast on bad config.
+// Tests import `@/env.schema.ts` instead, so they never need DATABASE_URL.
+function loadEnv(): Env {
+  try {
+    return parseEnv(process.env);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      process.stderr.write(`Invalid API environment:\n${z.prettifyError(err)}\n`);
+      process.exit(1);
+    }
+    throw err;
+  }
 }
 
-export const env = parseEnv(process.env);
+export const env = loadEnv();

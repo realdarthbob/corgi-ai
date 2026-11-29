@@ -8,7 +8,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -n api,web -c blue,magenta \"npm run dev -w @corgi-ai/api\" \"npm run dev -w @corgi-ai/web\"",
+    "dev": "concurrently -n api,agent,web -c blue,green,magenta \"npm run dev -w @corgi-ai/api\" \"npm run dev -w @corgi-ai/agent\" \"npm run dev -w @corgi-ai/web\"",
     "start": "npm start -w @corgi-ai/api",
     "build": "npm run build --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
@@ -43,5 +43,10 @@
       "prettier --write"
     ],
     "*.{js,json,md,yml,yaml,html}": "prettier --write"
+  },
+  "overrides": {
+    "@langchain/langgraph-api": {
+      "typescript": "~6.0"
+    }
   }
 }
