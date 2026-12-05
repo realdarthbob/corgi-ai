@@ -53,8 +53,18 @@ for the deletion.
   must not happen: `assert.doesNotMatch(res.body, /ECONNREFUSED|secret|postgres:/)`.
 - **Deterministic.** Never depend on wall-clock ordering, insertion order or timing; set the
   values an assertion depends on explicitly. Pollers and timers use `mock.timers`.
+- **A component's own writes round-trip.** When a component writes state it also reads back
+  (the URL, a context), test that its own write, normalisation such as trimming included, does
+  not reset what the user is editing: type, let the debounce fire, then type again.
 - `node:test` + `node:assert/strict` in api and agent; Vitest + Testing Library in web, querying
   by role and accessible name.
+- Web tests render pages through `renderApp` in `apps/web/src/test-utils.tsx`, so routing and the
+  shell are exercised as a user sees them; `apps/web/src/test-setup.ts` provides Testing Library
+  cleanup and the `window.matchMedia` stub jsdom lacks. Each web module keeps its test data builders
+  (`makeJob`, `makeCorgi`) in its own `test-fixtures.ts`; a module's tests never import another
+  module's fixtures. Vendored shadcn quirks: `BreadcrumbPage` has `role="link"`, so scope link
+  queries with `within(getByRole('navigation', { name: 'breadcrumb' }))` or the sidebar; the
+  sidebar has no landmark role, so it alone is located by `[data-slot="sidebar"]`.
 
 ## 3. Run it
 

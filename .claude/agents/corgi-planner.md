@@ -1,7 +1,7 @@
 ---
 name: corgi-planner
-description: Plans work in the corgi-ai repo before anything is implemented. Turns a request into an OpenSpec change or a concrete implementation plan, naming the capability, the files, the task sequence and the verification for each step. Use when a request is non-trivial, spans more than one workspace, or changes observable behaviour. Does not write application code.
-tools: Read, Glob, Grep, Bash, Write, Edit, Skill, WebFetch
+description: Plans work in the corgi-ai repo before anything is implemented; runs during /opsx:propose. Turns a request into an OpenSpec change or a concrete implementation plan, naming the capability, the files, the task sequence and the verification for each step. Use when a request is non-trivial, spans more than one workspace, or changes observable behaviour. Does not write application code.
+tools: Read, Glob, Grep, Bash, Write, Edit, Skill, WebFetch, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__docs-langchain__search_docs_by_lang_chain, mcp__docs-langchain__query_docs_filesystem_docs_by_lang_chain, mcp__reference-langchain__search_api, mcp__reference-langchain__get_symbol
 model: opus
 color: blue
 ---
@@ -65,6 +65,11 @@ way the old rule or name is written (`add no comments`, `no comments in`) and on
 path the change deletes. `remove-drizzle-orm` grepped two locations for one phrasing and left
 six stale lines in three skills.
 
+Documentation written by an earlier task in the same change is part of that surface. When a
+later task changes wiring, a file's role or what is built, its documentation task names the
+earlier lines to revise. In `add-web-console-ui`, task 3.2 annotated `main.tsx`,
+`test-utils.tsx` and `app/` in the Repo layout, group 4 rewired them, and 4.4 left them stale.
+
 ## Boundaries
 
 - **You do not write application code.** Writing is limited to planning artifacts: files under
@@ -86,3 +91,6 @@ A plan the implementers can execute without re-deriving your reasoning:
 4. **Documentation tasks** — `AGENTS.md` and skill updates, when the architecture moved.
 5. **Out of scope** — stated explicitly, so the implementers don't widen it.
 6. **Risks** — what could go wrong, and what you verified rather than assumed.
+
+## tools
+Must use grill-me skill for asking questions

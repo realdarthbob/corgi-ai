@@ -15,11 +15,21 @@
   },
   "dependencies": {
     "@corgi-ai/shared": "*",
+    "@fontsource-variable/inter": "^5.3.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.88.0",
+    "radix-ui": "^1.8.2",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.3",
+    "shadcn": "^4.24.1",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@corgi-ai/config": "*",
+    "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.6",
@@ -32,6 +42,8 @@
     "globals": "^17.13.0",
     "jiti": "^2.7.0",
     "jsdom": "^30.1.3",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.4.0",
     "typescript": "~6.0",
     "vite": "^8.3.5",
     "vitest": "^5.0.5"

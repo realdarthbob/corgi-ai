@@ -7,6 +7,50 @@ this to spot recurring patterns and to avoid re-proposing a rejected change; the
 Each entry records: date, change, finding (who caught it, where), root cause, and the outcome:
 `applied P<n> to <file>`, `rejected: <reason>` or `logged only`.
 
+## 2026-12-05 — add-web-console-ui
+
+- **Planned a shadcn style that no longer exists.** Orchestrator: design assumed `new-york`;
+  shadcn 4.24.1 only offers presets, and the planner could not call context7 (no MCP tools in
+  its `tools:` list). Human chose `radix-vega`. Outcome: applied P1 (context7 and LangChain docs
+  MCP tools) to `corgi-planner.md`, `corgi-web-impl.md`, `corgi-api-impl.md`,
+  `corgi-agent-impl.md`.
+- **Generated config bent to pass a verify.** Orchestrator: implementer hand-edited
+  `apps/web/components.json` to `"new-york"` over `radix-vega` output. Root cause: no rule for a
+  verify that fails because the plan is wrong. Outcome: applied P2 to `corgi-web-impl.md`,
+  `corgi-api-impl.md`, `corgi-agent-impl.md`.
+- **Verify broken by a later task's file.** Orchestrator: task 2.2's path allow-list rejected
+  2.3's `src/test-setup.ts` (recurs from remove-drizzle-orm P2). Outcome: applied P3 to
+  `openspec/config.yaml`.
+- **Unquoted globs abort under zsh.** Orchestrator: `--include=*.ts` in tasks 4.1–5.2 verifies
+  failed with "no matches found". Outcome: applied P4 to `openspec/config.yaml`.
+- **README Status went stale.** Reviewer (must-fix) `README.md:7`: tasks 4.4/5.4 named only
+  `AGENTS.md` (recurs from remove-drizzle-orm P4). Outcome: fixed; applied P5 to
+  `openspec/config.yaml`.
+- **Docs written earlier in the change went stale.** Verifier REIMPLEMENT (group 4):
+  `corgi-architecture` Repo layout notes from task 3.2 for `main.tsx`, `test-utils.tsx`, `app/`.
+  Outcome: fixed; applied P6 to `corgi-planner.md`.
+- **Search box deleted a typed space.** Reviewer (must-fix) `corgi-search.tsx`: the URL sync
+  also fired on the component's own trimmed debounce write; no test typed across a debounce.
+  Outcome: fixed with a regression test; applied P7 to `.agents/skills/corgi-testing/SKILL.md`.
+- **Agent prompt cited the wrong test example.** Verifier note / reviewer optional:
+  `corgi-web-impl.md` pointed at `App.test.tsx` (uses `data-slot`) and "stub the fetch
+  boundary". Outcome: applied P8 to `corgi-web-impl.md`.
+- **Vendored shadcn test quirks rediscovered per group.** Implementers groups 3–5:
+  `BreadcrumbPage` has `role="link"`; sidebar has no landmark role. Outcome: applied P9 to
+  `.agents/skills/corgi-testing/SKILL.md`.
+- **Static-only helper classes rejected by lint.** Implementer: `no-extraneous-class` vs the
+  class-first rule; `apps/web/eslint.config.ts` sets `allowStaticOnly: true`. Outcome: P10
+  rejected as skill text; logged as a follow-up code change to set it in
+  `packages/config` `eslint.base.ts`.
+- **Piped gate hid a failing test.** Implementer (group 3, self-reported): `| tail` replaced the
+  test exit code. Outcome: applied P11 to `.agents/skills/corgi-conventions/SKILL.md`.
+- **Undocumented `test-fixtures.ts` and `pager.tsx`.** Verifier/reviewer. Outcome: fixed in
+  `corgi-architecture` and `corgi-testing` during the change; logged only.
+- **Follow-ups not acted on** (reviewer optional/nits): `clsx`/`tailwind-merge` unused after the
+  `radix-vega` preset; provenance check of the `cn` package; `/jobs?page=99` renders an empty
+  table; props types in `types.ts` vs component files; >500 kB chunk warning; seed `updatedAt`
+  string replace; `mainItems` without `as const`. Outcome: logged only.
+
 ## 2026-12-04 — remove-drizzle-orm
 
 - **Stale comment rule left in skills.** Reviewer (should-fix) `corgi-api-route:13,262`,

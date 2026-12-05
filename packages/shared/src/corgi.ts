@@ -52,6 +52,53 @@ export const indexingJobSchema = z.object({
 
 export const jobListResponseSchema = z.array(indexingJobSchema);
 
+const pageMetaSchema = z.object({
+  total: z.number().int().nonnegative(),
+  page: z.number().int().min(1),
+  pageSize: z.number().int().min(1)
+});
+
+const pageQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20)
+});
+
+export const jobListQuerySchema = pageQuerySchema.extend({
+  status: jobStatusSchema.optional()
+});
+
+export const corgiListQuerySchema = pageQuerySchema.extend({
+  q: z.string().trim().min(1).optional()
+});
+
+export const jobPageResponseSchema = pageMetaSchema.extend({
+  items: z.array(indexingJobSchema)
+});
+
+export const corgiPageResponseSchema = pageMetaSchema.extend({
+  items: z.array(corgiListItemSchema)
+});
+
+export const jobDocumentSchema = z.object({
+  filename: z.string(),
+  mimeType: z.string(),
+  byteSize: z.number().int().nonnegative(),
+  title: z.string().nullable(),
+  documentKind: documentKindSchema.nullable(),
+  documentDate: z.iso.date().nullable(),
+  notes: z.string().nullable(),
+  submittedAt: z.iso.datetime()
+});
+
+export const jobDetailSchema = indexingJobSchema.extend({
+  document: jobDocumentSchema,
+  maxAttempts: z.number().int().positive()
+});
+
+export const corgiDetailSchema = corgiListItemSchema.extend({
+  imageUrl: z.url({ protocol: /^https?$/ }).nullable()
+});
+
 export const apiErrorResponseSchema = z.object({ error: z.string() });
 
 export const claimedJobSchema = z.object({
@@ -114,3 +161,10 @@ export type ClaimedJob = z.infer<typeof claimedJobSchema>;
 export type DocumentChunk = z.infer<typeof documentChunkSchema>;
 export type JobResult = z.infer<typeof jobResultSchema>;
 export type ClassifierOutput = z.infer<typeof classifierOutputSchema>;
+export type JobListQuery = z.infer<typeof jobListQuerySchema>;
+export type CorgiListQuery = z.infer<typeof corgiListQuerySchema>;
+export type JobPageResponse = z.infer<typeof jobPageResponseSchema>;
+export type CorgiPageResponse = z.infer<typeof corgiPageResponseSchema>;
+export type JobDocument = z.infer<typeof jobDocumentSchema>;
+export type JobDetail = z.infer<typeof jobDetailSchema>;
+export type CorgiDetail = z.infer<typeof corgiDetailSchema>;

@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -10,7 +11,7 @@ export default defineConfig(({ mode }) => {
   const port = Number(env.WEB_PORT ?? 5173);
 
   return {
-    plugins: [react()],
+    plugins: [react(), tailwindcss()],
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }
     },
@@ -32,7 +33,8 @@ export default defineConfig(({ mode }) => {
       strictPort: true
     },
     test: {
-      environment: 'jsdom'
+      environment: 'jsdom',
+      setupFiles: ['./src/test-setup.ts']
     }
   };
 });

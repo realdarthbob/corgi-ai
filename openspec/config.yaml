@@ -1,9 +1,12 @@
 schema: spec-driven
 
+# `rules` is keyed by artifact ID and `operations` accepts only apply/archive, so a workflow-level
+# instruction for /opsx:propose must live in `context`.
+context: |
+  In /opsx:propose, dispatch the corgi-planner subagent to create the change. Explore, apply and
+  archive do not run corgi-planner.
+
 rules:
-  explore:
-    - use corgi-planner subagent for proposal
-    - Must use grill-me skill
   proposal:
     - State explicitly what is out of scope, so implementers do not widen it
   design:
@@ -16,14 +19,18 @@ rules:
     - Give every task a verification command that passes with no credentials, database or network
     - Make each verification pass on that task's own edits alone. It must not need files a later
       task owns, must use scripts that exist (`check` and `format:check` are root-only), must not
-      already match text that is meant to stay elsewhere, and must compare against a recorded
-      baseline rather than `git diff` when the working tree is not clean. Dry-run every
-      verification command before handing the tasks over
+      already match text that is meant to stay elsewhere, must compare against a recorded
+      baseline rather than `git diff` when the working tree is not clean, and must still pass
+      after every later task (a path allow-list either includes the paths later tasks add or
+      checks only this task's own paths). Dry-run every verification command before handing the
+      tasks over
+    - Quote every glob in a verification command (`--include='*.ts'`, `-- '*.tsx'`); the
+      orchestrator may run it under zsh, which aborts on an unquoted glob that matches no file
     - Order tasks so each one leaves `npm run check` green, rather than leaving the repo broken
       between tasks
     - Pair any task that changes architecture with a documentation task covering AGENTS.md and
       the affected skill, and README.md whenever a setup step, script or command is added or
-      removed
+      removed or what is built changes (README's Status line mirrors AGENTS.md's Status)
 
 # Advisory guidance for how apply and archive are conducted.
 operations:

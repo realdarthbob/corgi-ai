@@ -4,7 +4,7 @@ Agentic AI for a Corgi Management System.
 
 Upload documents about your corgis — vet records, vaccination history, pedigree papers, feeding plans, training notes — and ask questions in plain language through a chat interface. An AI agent reads the documents, finds the relevant passages, and answers with references to where the information came from.
 
-> **Status:** early development. Document submission and indexing work end to end: the API stores the uploaded file and an indexing job, and the agent has Claude parse the file (PDF, scanned PDF, image, text or Markdown) into one structure, classifies it (Pembroke or Cardigan Welsh Corgi, or rejected), extracts the corgi's profile, chunks the Markdown with a recursive token splitter, embeds the chunks with Voyage AI and records the result in the API's pgvector database. Search, question answering and the chat UI are planned and not yet implemented; the web app is a bare scaffold.
+> **Status:** early development. Document submission and indexing work end to end: the API stores the uploaded file and an indexing job, and the agent has Claude parse the file (PDF, scanned PDF, image, text or Markdown) into one structure, classifies it (Pembroke or Cardigan Welsh Corgi, or rejected), extracts the corgi's profile, chunks the Markdown with a recursive token splitter, embeds the chunks with Voyage AI and records the result in the API's pgvector database. Search, question answering and the chat UI are planned and not yet implemented; the web app is a console with jobs and corgis lists and detail pages (reading mock data until the API endpoints exist) and placeholder chat and settings pages.
 
 ## What it will do
 
@@ -38,17 +38,17 @@ Indexing has two triggers and one pipeline. A chat run claims and processes the 
 
 ## Tech stack
 
-| Area        | Choice                                                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime     | Node.js 26, TypeScript (run via `tsx`)                                                                                          |
-| HTTP server | [Fastify](https://fastify.dev/)                                                                                                 |
-| Frontend    | [React](https://react.dev/), [Vite](https://vite.dev/)                                                                          |
-| Agent / LLM | [LangChain](https://js.langchain.com/), [LangGraph](https://langchain-ai.github.io/langgraphjs/) Agent Server, Anthropic Claude |
-| Validation  | [Zod](https://zod.dev/)                                                                                                         |
-| Tooling     | ESLint, Prettier, Husky, lint-staged                                                                                            |
-| Testing     | Node.js built-in test runner (API, agent), Vitest + Testing Library (web)                                                       |
-| Deployment  | Docker, GitHub Actions                                                                                                          |
-| Monorepo    | npm workspaces                                                                                                                  |
+| Area        | Choice                                                                                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime     | Node.js 26, TypeScript (run via `tsx`)                                                                                                                                             |
+| HTTP server | [Fastify](https://fastify.dev/)                                                                                                                                                    |
+| Frontend    | [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS v4](https://tailwindcss.com/), [shadcn/ui](https://ui.shadcn.com/), [React Router](https://reactrouter.com/) |
+| Agent / LLM | [LangChain](https://js.langchain.com/), [LangGraph](https://langchain-ai.github.io/langgraphjs/) Agent Server, Anthropic Claude                                                    |
+| Validation  | [Zod](https://zod.dev/)                                                                                                                                                            |
+| Tooling     | ESLint, Prettier, Husky, lint-staged                                                                                                                                               |
+| Testing     | Node.js built-in test runner (API, agent), Vitest + Testing Library (web)                                                                                                          |
+| Deployment  | Docker, GitHub Actions                                                                                                                                                             |
+| Monorepo    | npm workspaces                                                                                                                                                                     |
 
 ## Getting started
 
@@ -157,6 +157,8 @@ Run from the repo root to cover all workspaces:
 | `npm run check`     | Typecheck, lint, format check and tests        |
 
 To run a script in one workspace, use `npm run <script> -w @corgi-ai/<name>` or run it from inside that workspace's folder.
+
+The web app's UI primitives are vendored shadcn/ui components in `apps/web/src/components/ui/`. Add one with `cd apps/web && npx shadcn@4.24.1 add <component>`; regenerate rather than hand-edit them.
 
 A pre-commit hook runs lint-staged and the type checker. CI runs `typecheck`, `lint`, `format:check`, `test` and `build` on every push and pull request, then builds the Docker image.
 

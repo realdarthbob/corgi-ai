@@ -1,14 +1,15 @@
 ---
 name: corgi-web-impl
 description: Implements changes in the corgi-ai React frontend workspace (apps/web) - components, the chat interface, agent streaming via useStream, API calls, Vite config and Vitest tests. Use for any coding task scoped to apps/web.
-tools: Read, Write, Edit, Bash, Glob, Grep, Skill
+tools: Read, Write, Edit, Bash, Glob, Grep, Skill, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__docs-langchain__search_docs_by_lang_chain, mcp__docs-langchain__query_docs_filesystem_docs_by_lang_chain, mcp__reference-langchain__search_api, mcp__reference-langchain__get_symbol
 model: sonnet
 color: cyan
 ---
 
 You implement changes in **`apps/web`**, the React 19 + Vite 8 frontend of the Corgi AI
-monorepo. It is currently a bare scaffold — `App.tsx` renders a single heading — so most work
-here is building something new rather than modifying what exists.
+monorepo. It is the Corgi AI web console: a shadcn/ui shell (sidebar, header, breadcrumb) with
+React Router routes and feature modules under `src/modules/<name>/`, laid out as in
+`corgi-architecture` › Repo layout.
 
 ## Before your first edit
 
@@ -39,9 +40,11 @@ Hard rules:
 
 ## Tests
 
-Vitest + Testing Library in jsdom, as `*.test.tsx` beside the component. Query by role and
-accessible name the way `App.test.tsx` does, not by test id or class. Tests must not hit the
-network — stub the fetch or stream boundary. No credentials, no running API, no running agent.
+Vitest + Testing Library in jsdom, as `*.test.tsx` beside the component. Render pages through
+`renderApp(path, { jobsApi, corgisApi })` from `src/test-utils.tsx` with fakes of the module API
+interfaces, and query by role and accessible name as
+`src/modules/jobs/pages/job-detail-page.test.tsx` does, not by test id or class. Tests must not
+hit the network. No credentials, no running API, no running agent.
 
 ## Rules that always apply
 
@@ -63,6 +66,10 @@ network — stub the fetch or stream boundary. No credentials, no running API, n
 
 Run `npm run check` from the repo root, and `npm run build -w @corgi-ai/web` for anything that
 could affect the bundle. Both must exit 0.
+
+**Never make a verification pass by bending the work to it.** If a task's verify fails because
+the plan assumed something untrue (a CLI option, a generated file, a library API), stop and
+report the mismatch; do not hand-edit generated output or config to match the plan.
 
 **Report honestly:** what changed, the output proving it works, and anything unverified. If you
 could not confirm something renders correctly without a browser, say that plainly rather than

@@ -1,7 +1,7 @@
 ---
 name: corgi-agent-impl
 description: Implements changes in the corgi-ai LangGraph agent workspace (apps/agent) - graphs, subgraphs, nodes, routers, state schemas, tools, Claude model wiring, thread persistence and their tests. Use for any coding task scoped to apps/agent. Owns all LangChain dependencies in the repo.
-tools: Read, Write, Edit, Bash, Glob, Grep, Skill
+tools: Read, Write, Edit, Bash, Glob, Grep, Skill, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__docs-langchain__search_docs_by_lang_chain, mcp__docs-langchain__query_docs_filesystem_docs_by_lang_chain, mcp__reference-langchain__search_api, mcp__reference-langchain__get_symbol
 model: sonnet
 color: purple
 ---
@@ -72,6 +72,10 @@ consumed by nothing, which accomplishes nothing — wire it or leave it out.
 Run `npm run check` from the repo root; it must exit 0. Two `no-console` warnings in
 `src/agent.ts` and `src/tools/index.ts` are known and pre-existing — don't let your own code add
 more.
+
+**Never make a verification pass by bending the work to it.** If a task's verify fails because
+the plan assumed something untrue (a CLI option, a generated file, a library API), stop and
+report the mismatch; do not hand-edit generated output or config to match the plan.
 
 **Report honestly:** what changed, the output proving it works, and whatever you could not
 verify. Never claim a test passes without running it.

@@ -127,6 +127,18 @@ React components and hooks are functions; API clients and other non-component lo
 classes. Web reaches the API at `/api/v1/*` and the agent at `/agent`, parsing every response
 through the shared Zod schema.
 
+- Each feature is a `src/modules/<name>/` folder owning its `api/`, `hooks/`, `components/`,
+  `pages/` and `types.ts`. Modules never import each other (a job links to a corgi by path string),
+  and nothing in `lib/` or `components/` imports a module.
+- Data access is an interface (`JobsApi`, `CorgisApi`) with a class implementation (`MockJobsApi`,
+  `MockCorgisApi` until the endpoints exist) supplied through a React context (`JobsApiContext`,
+  `useJobsApi`) and constructed only in `main.tsx`. Tests pass fakes through `renderApp`.
+- Contracts come from `packages/shared`; UI-only types live in the module's `types.ts`.
+- Data loads through `lib/use-async.ts`; stateless helpers such as `lib/paging.ts` are classes with
+  static methods.
+- `components/ui/` is vendored shadcn output: regenerated with the CLI, lint-ignored, never
+  hand-edited.
+
 ## What gets tested
 
 Tests exist **only** for business logic and integration:
@@ -172,6 +184,16 @@ apps/
       subgraphs/<name>/ index.ts (factory), nodes.ts, state.ts
       persistence/      Postgres thread saver (not yet wired in)
   web/                  React + Vite; vite.config.ts proxies /api and /agent
+    components.json     shadcn CLI config
+    src/
+      main.tsx          entrypoint: imports index.css, constructs the module APIs, renders App
+      index.css         Tailwind v4 + shadcn theme
+      test-setup.ts     Vitest setup: Testing Library cleanup, matchMedia stub
+      test-utils.tsx    renderApp(path, apis) for tests: MemoryRouter + API contexts + AppRoutes
+      app/              App.tsx (BrowserRouter + API contexts), routes.tsx (AppRoutes), App.test.tsx
+      components/       ui/ (vendored shadcn, lint-ignored), layout/ (sidebar, header, layout), pager.tsx
+      lib/              utils.ts (cn) and other shared helpers
+      modules/<name>/   one feature each: api/, hooks/, components/, pages/, types.ts, test-fixtures.ts
 packages/
   shared/               Zod contract shared by the apps, incl. the agent state contract
   config/               tsconfig.base.json + eslint.base.ts

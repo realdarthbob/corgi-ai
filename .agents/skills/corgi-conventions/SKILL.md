@@ -55,6 +55,8 @@ Before finishing, read your own `git diff` and revert every hunk that the task d
   `consistent-type-imports` is an error.
 - `import { z } from 'zod';` is the house style.
 - **Named exports only.** No default exports in new code.
+- `apps/web/src/components/ui/**` is vendored shadcn/ui output and is exempt from the
+  import-extension rule above; see Comments for how it is maintained.
 
 ## Simplicity first
 
@@ -100,6 +102,9 @@ needs a comment to be understood, rename or restructure it instead.
   still need the task to require them.
 - A comment a lint rule requires, such as the one that keeps an intentional empty `catch` from
   failing `no-empty`, stays; keep it to what the empty block means.
+- `apps/web/src/components/ui/**` is vendored shadcn/ui output: regenerated with the shadcn CLI,
+  excluded from lint, exempt from the comment and import-extension rules, and never hand-edited
+  beyond a type fix recorded in the change's `design.md`.
 
 The same goes for prose you write *about* the code. Don't restate the diff in a commit message
 or PR body; say why the change was needed.
@@ -205,7 +210,8 @@ and `.cursor/skills/` are symlinks to it.
 
 Read your `git diff` once more: revert any hunk the task does not need and delete every comment
 you added that is not critical. Then run `npm run check` from the repo root — `typecheck`, `lint`, `format:check` and `test`. It
-must exit 0. The pre-commit hook runs lint-staged plus the type checker, and CI runs the full
+must exit 0, judged by its own exit code: never pipe it through `tail` or `head` without
+`set -o pipefail`. The pre-commit hook runs lint-staged plus the type checker, and CI runs the full
 gate followed by `npm run build` and a Docker build.
 
 Don't bump versions, create tags or run release scripts unless asked.

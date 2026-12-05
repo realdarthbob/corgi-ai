@@ -12,7 +12,9 @@ ask questions through a chat interface.
 
 Status: **early**. Built: the Fastify API (documents, indexing jobs, corgis, pgvector chunks),
 the LangGraph agent with an intent router, a working indexing subgraph and a background poller,
-a bare React app, the API Docker image and CI/CD. **Not built:** retrieval/search, the chat UI,
+the web console shell (sidebar, header, chat and settings placeholders) with the
+Jobs list and detail and the Corgis list and detail (all console data is mocked until the
+endpoints exist), the API Docker image and CI/CD. **Not built:** retrieval/search, the chat UI,
 the agent's Postgres thread persistence and the dev Docker Compose stack (the last two are
 specified in `openspec/specs/`). Don't assume they exist.
 
