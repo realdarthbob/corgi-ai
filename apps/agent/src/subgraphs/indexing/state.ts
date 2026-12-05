@@ -1,15 +1,13 @@
 import { StateSchema, MessagesValue } from '@langchain/langgraph';
-import * as z from 'zod';
+import { z } from 'zod';
+import { indexingResultSchema } from '@corgi-ai/shared';
 
 export const indexingStateSchema = z.object({
-  documentPath: z.string().default(() => '')
+  jobId: z.string().optional()
 });
 
-// `messages` is the one key shared with the parent graph, which is what lets the subgraph read
-// the conversation and append its reply. `documentPath` stays private to the subgraph.
-const IndexingState = new StateSchema({
+export const IndexingState = new StateSchema({
   messages: MessagesValue,
+  indexingResult: indexingResultSchema.optional(),
   ...indexingStateSchema.shape
 });
-
-export default IndexingState;

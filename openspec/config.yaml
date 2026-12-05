@@ -1,24 +1,29 @@
 schema: spec-driven
 
-# Project facts and conventions are NOT repeated here: AGENTS.md is always loaded and the skills
-# under .agents/skills/ are authoritative. This file holds only the OpenSpec-specific delta —
-# what an artifact must contain, and how apply and archive are conducted.
-
-# Per-artifact rules. Artifact ids for the spec-driven schema: proposal, specs, design, tasks.
 rules:
+  explore:
+    - use corgi-planner subagent for proposal
+    - Must use grill-me skill
   proposal:
     - State explicitly what is out of scope, so implementers do not widen it
   design:
     - Record findings about pinned, experimental or surprising third-party APIs, including what
       was verified rather than assumed, so the next change does not rediscover them
+    - Must use c4-architecture skill
   tasks:
     - Name the owning agent for each task - corgi-api-impl for apps/api, corgi-agent-impl for
       apps/agent, corgi-web-impl for apps/web - or mark it as planning or documentation work
     - Give every task a verification command that passes with no credentials, database or network
+    - Make each verification pass on that task's own edits alone. It must not need files a later
+      task owns, must use scripts that exist (`check` and `format:check` are root-only), must not
+      already match text that is meant to stay elsewhere, and must compare against a recorded
+      baseline rather than `git diff` when the working tree is not clean. Dry-run every
+      verification command before handing the tasks over
     - Order tasks so each one leaves `npm run check` green, rather than leaving the repo broken
       between tasks
     - Pair any task that changes architecture with a documentation task covering AGENTS.md and
-      the affected skill
+      the affected skill, and README.md whenever a setup step, script or command is added or
+      removed
 
 # Advisory guidance for how apply and archive are conducted.
 operations:
@@ -29,11 +34,20 @@ operations:
         it inline
       - Run tasks for different workspaces in parallel when they are independent; keep tasks that
         touch the same files sequential
-      - Ask corgi-reviewer to review the work before reporting the change complete, and report its
-        findings rather than only that it ran
+      - After each implementer reports done, run corgi-architecture-verifier on the diff. On
+        REIMPLEMENT, send its findings back to the owning implementer and verify again; repeat
+        until it returns MATCHES
+      - Then run corgi-tester on the diff. On FAIL, send its failures back to the owning implementer,
+        run corgi-architecture-verifier again on the fix, then corgi-tester again; repeat until PASS
+      - Then ask corgi-reviewer to review the work before reporting the change complete, and report
+        its findings rather than only that it ran
+      - Finally run corgi-learner with every verifier, tester and reviewer finding and every
+        correction the human made. Put each of its proposals to the human one at a time and apply
+        only the approved ones, then record every outcome in .agents/learnings.md, as the
+        corgi-self-correction skill describes. Never apply a skill or agent edit without approval
       - Tick a task only after running its own stated verification command and seeing it pass
   archive:
     guidance:
-      - Check that AGENTS.md and the skills under .agents/skills/ describe the architecture the
+      - Check that AGENTS.md, corgi-architecture and the other skills under .agents/skills/ describe the architecture the
         change actually leaves behind
       - Check that no task is left unticked while its code is already written, and say so if it is

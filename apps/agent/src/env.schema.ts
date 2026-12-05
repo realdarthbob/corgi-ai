@@ -14,8 +14,19 @@ const envSchema = z
           .filter((origin) => origin.length > 0)
       )
       .pipe(z.array(z.url()).min(1)),
+    DATABASE_URL: z
+      .string()
+      .min(1)
+      .refine((value) => /^postgres(ql)?:\/\//.test(value), {
+        message: 'DATABASE_URL must be a PostgreSQL connection string'
+      }),
     ANTHROPIC_API_KEY: z.string().min(1),
     ANTHROPIC_MODEL: z.string().min(1).default('claude-opus-5-5'),
+    VOYAGE_API_KEY: z.string().min(1),
+    API_URL: z.url().default('http://localhost:3000'),
+    INDEXING_POLL_ENABLED: z.stringbool().default(true),
+    INDEXING_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+    INDEXING_POLL_GRACE_MS: z.coerce.number().int().nonnegative().default(60000),
     LANGSMITH_TRACING: z.stringbool().default(false),
     LANGSMITH_API_KEY: z.string().min(1).optional(),
     LANGSMITH_ENDPOINT: z.url().optional(),

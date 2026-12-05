@@ -1,8 +1,47 @@
 export {
   CORGI_ASSISTANT_ID,
+  CORGI_JOB_ID_KEY,
   corgiAgentStateSchema,
   corgiIntentSchema,
+  indexingResultSchema,
   type CorgiAgentState,
-  type CorgiIntent
+  type CorgiIntent,
+  type IndexingResult
 } from './agent.ts';
+export {
+  EMBEDDING_DIMENSIONS,
+  apiErrorResponseSchema,
+  classifierOutputSchema,
+  claimedJobSchema,
+  corgiBreedSchema,
+  corgiListItemSchema,
+  corgiListResponseSchema,
+  corgiProfileSchema,
+  documentChunkSchema,
+  documentKindSchema,
+  documentSubmissionResponseSchema,
+  embeddingVectorSchema,
+  indexingJobSchema,
+  jobOutcomeSchema,
+  jobListResponseSchema,
+  jobResultSchema,
+  jobStatusSchema,
+  parsedDocumentSchema,
+  type ApiErrorResponse,
+  type ClaimedJob,
+  type ClassifierOutput,
+  type CorgiBreed,
+  type CorgiListItem,
+  type CorgiListResponse,
+  type CorgiProfile,
+  type DocumentChunk,
+  type DocumentKind,
+  type DocumentSubmissionResponse,
+  type IndexingJob,
+  type JobListResponse,
+  type JobOutcome,
+  type JobResult,
+  type JobStatus,
+  type ParsedDocument
+} from './corgi.ts';
 export { healthResponseSchema, type HealthResponse } from './health.ts';

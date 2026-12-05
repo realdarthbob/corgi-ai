@@ -1,18 +1,16 @@
 import { END, START, StateGraph } from '@langchain/langgraph';
-
-import IndexingState from './state.ts';
-import { acknowledge, embedder, parser } from './nodes.ts';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import type { IndexingDeps } from '@/indexing/process-job.ts';
+import { IndexingState } from '@/subgraphs/indexing/state.ts';
+import { hasJob, noDocument, processDocument, resolveJob } from '@/subgraphs/indexing/nodes.ts';
 
-export const createIndexingGraph = (model: BaseChatModel) =>
+export const createIndexingGraph = (model: BaseChatModel, deps: IndexingDeps) =>
   new StateGraph(IndexingState)
-    .addNode('parser', parser(model))
-    .addNode('embedder', embedder)
-    .addEdge(START, 'parser')
-    .addEdge('parser', 'embedder')
-    .addNode('acknowledge', acknowledge)
-    .addEdge('embedder', 'acknowledge')
-    .addEdge('acknowledge', END)
+    .addNode('resolveJob', resolveJob)
+    .addNode('process', processDocument(model, deps))
+    .addNode('noDocument', noDocument)
+    .addEdge(START, 'resolveJob')
+    .addConditionalEdges('resolveJob', hasJob, ['process', 'noDocument'])
+    .addEdge('process', END)
+    .addEdge('noDocument', END)
     .compile({ name: 'CorgiIndexingGraph' });
-
-export default createIndexingGraph;

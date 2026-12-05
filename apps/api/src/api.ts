@@ -1,9 +1,17 @@
 import type { FastifyInstance } from 'fastify';
+import { corgiRoutes } from '@/routes/corgis.ts';
+import { documentRoutes } from '@/routes/documents.ts';
 import { healthRoutes, type HealthCheckedDatabase } from '@/routes/health.ts';
+import { jobRoutes } from '@/routes/jobs.ts';
+import type { CorgiService } from '@/services/corgi.service.ts';
+import type { DocumentService } from '@/services/document.service.ts';
+import type { JobService } from '@/services/job.service.ts';
 
-// Dependencies are injected so tests can build the app without DATABASE_URL or a server.
 export interface ApiDeps {
   database: HealthCheckedDatabase;
+  documents: DocumentService;
+  jobs: JobService;
+  corgis: CorgiService;
 }
 
 export async function initApi(app: FastifyInstance, deps: ApiDeps) {
@@ -12,4 +20,7 @@ export async function initApi(app: FastifyInstance, deps: ApiDeps) {
   });
 
   await app.register(healthRoutes, { prefix: '/api/v1/health', database: deps.database });
+  await app.register(documentRoutes, { prefix: '/api/v1/documents', service: deps.documents });
+  await app.register(jobRoutes, { prefix: '/api/v1/jobs', service: deps.jobs });
+  await app.register(corgiRoutes, { prefix: '/api/v1/corgis', service: deps.corgis });
 }

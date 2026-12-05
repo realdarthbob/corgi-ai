@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { parseEnv, type Env } from '@/env.schema.ts';
 
-// Validated at import: anything that imports this fails fast on bad config.
-// Tests import `@/env.schema.ts` instead, so they never need ANTHROPIC_API_KEY.
 function loadEnv(): Env {
   try {
     return parseEnv(process.env);

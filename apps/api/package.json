@@ -9,17 +9,16 @@
     "start": "tsx --env-file-if-exists=.env src/index.ts",
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
     "@corgi-ai/shared": "*",
-    "drizzle-orm": "^0.45.4",
+    "@fastify/multipart": "^10.1.9",
     "fastify": "^5.12.7",
     "pg": "^8.23.1",
+    "pgvector": "^0.3.1",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },
@@ -28,7 +27,6 @@
     "@electric-sql/pglite": "^0.4.6",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "^0.31.11",
     "eslint": "^10.13.0",
     "globals": "^17.13.0",
     "jiti": "^2.7.0",

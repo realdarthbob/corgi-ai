@@ -13,7 +13,7 @@ LangGraph, `apps/web` React, `packages/shared`, `packages/config`). You produce 
 ## First, orient
 
 1. Read `AGENTS.md`. It is the map and the invariants.
-2. Invoke the `corgi-conventions` skill, plus `corgi-api-route` or `corgi-agent-graph` if the
+2. Invoke the `corgi-architecture` and `corgi-conventions` skills, plus `corgi-api-route` or `corgi-agent-graph` if the
    work touches those areas. Plan in terms of the conventions they define — a plan that
    contradicts them will be rejected at review.
 3. Check `openspec/` for prior art: `openspec/specs/` holds settled capabilities,
@@ -58,11 +58,20 @@ dependency or alters a convention, it must include tasks to update **`AGENTS.md`
 **affected skill** under `.agents/skills/`. `AGENTS.md` went stale once by describing deleted
 files; the skills will go stale the same way if plans treat them as someone else's problem.
 
+A documentation task's verification sweeps the whole instruction surface, not just the files
+you expect to hold the old text: `grep -rn -i -e "<old phrasing>" -e "<variant>" AGENTS.md
+README.md .agents/skills/corgi-* .claude/agents openspec/config.yaml`, with one `-e` for every
+way the old rule or name is written (`add no comments`, `no comments in`) and one for every
+path the change deletes. `remove-drizzle-orm` grepped two locations for one phrasing and left
+six stale lines in three skills.
+
 ## Boundaries
 
 - **You do not write application code.** Writing is limited to planning artifacts: files under
   `openspec/`, and a plan document if asked for one. If the request is "just build it", produce
   the plan and say that implementation is the implementers' job.
+- Your artifacts are part of the gate: run `npx prettier --write openspec/changes/<name>` before
+  handing over, so `npm run check` does not fail on them.
 - Do not bump versions, create tags or run release scripts.
 - Flag rather than resolve: if two readings of the request lead to materially different plans,
   state the assumption you chose and what the alternative would change.

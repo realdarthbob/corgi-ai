@@ -12,8 +12,10 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { AIMessage, SystemMessage } from '@langchain/core/messages';
 import { z } from 'zod';
 import { corgiAgentStateSchema, corgiIntentSchema } from '@corgi-ai/shared';
+import type { IndexingDeps } from '@/indexing/process-job.ts';
 import { createIndexingGraph } from '@/subgraphs/indexing/index.ts';
-import { ROUTER, ROUTER_PROMPT } from '@/constants.ts';
+import { NOSTREAM_TAG, ROUTER } from '@/constants.ts';
+import { ROUTER_PROMPT } from '@/prompts/router.ts';
 
 export const CorgiState = new StateSchema({
   messages: MessagesValue,
@@ -25,7 +27,10 @@ export type NodeNames = 'router' | 'indexing' | 'search' | 'fallback';
 const routerSchema = z.object({ intent: corgiIntentSchema });
 
 const router = (model: BaseChatModel): GraphNode<typeof CorgiState> => {
-  const classifier = model.withStructuredOutput(routerSchema, { method: 'jsonSchema' });
+  // Untagged, the intent JSON would stream to the client as the start of the assistant's reply.
+  const classifier = model
+    .withStructuredOutput(routerSchema, { method: 'jsonSchema' })
+    .withConfig({ tags: [NOSTREAM_TAG] });
 
   return async (state) => {
     const classified = routerSchema.safeParse(
@@ -56,11 +61,14 @@ export const routingDecision: ConditionalEdgeRouter<{
   }
 };
 
-// The checkpointer is a parameter so this module never has to know where state is stored.
-export const createCorgiGraph = (model: BaseChatModel, checkpointer?: BaseCheckpointSaver) =>
+export const createCorgiGraph = (
+  model: BaseChatModel,
+  indexing: IndexingDeps,
+  checkpointer?: BaseCheckpointSaver
+) =>
   new StateGraph(CorgiState)
     .addNode('router', router(model))
-    .addNode('indexing', createIndexingGraph(model))
+    .addNode('indexing', createIndexingGraph(model, indexing))
     .addNode('search', () => {
       return { messages: [new AIMessage('Unfortunately search logic is not implemented yet.')] };
     })

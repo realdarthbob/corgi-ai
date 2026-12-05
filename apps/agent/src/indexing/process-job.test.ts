@@ -1,0 +1,419 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { BaseMessage } from '@langchain/core/messages';
+import { PARSE_MAX_OUTPUT_TOKENS } from '@/constants.ts';
+import { createHttpCorgiStore } from '@/indexing/store.ts';
+import { processJob } from '@/indexing/process-job.ts';
+import {
+  claimedJob,
+  fakeEmbedder,
+  fakeStore,
+  FakeStructuredModel,
+  indexingJob,
+  structuredAnswers
+} from '@/indexing/testing.ts';
+
+const answers = structuredAnswers;
+
+class RecordingModel extends FakeStructuredModel {
+  readonly seen: BaseMessage[][] = [];
+  override async _generate(
+    messages: BaseMessage[],
+    options: Parameters<FakeStructuredModel['_generate']>[1],
+    runManager?: Parameters<FakeStructuredModel['_generate']>[2]
+  ) {
+    this.seen.push(messages);
+    return super._generate(messages, options, runManager);
+  }
+}
+
+const parsedOutput = (overrides: Record<string, unknown> = {}) => ({
+  readable: true,
+  markdown: '# Biscuit\n\nBiscuit is a Pembroke Welsh Corgi. Vaccinated in May.',
+  title: 'Biscuit',
+  documentKind: 'vet_record',
+  documentDate: '2026-05-01',
+  ...overrides
+});
+
+const verdict = (overrides: Record<string, unknown> = {}) => ({
+  isDog: true,
+  isCorgi: true,
+  confidence: 0.95,
+  reason: 'A corgi vet record.',
+  ...overrides
+});
+const profile = (overrides: Record<string, unknown> = {}) => ({
+  name: 'Biscuit',
+  breed: null,
+  birthDate: null,
+  description: 'Friendly',
+  ...overrides
+});
+
+const words = (count: number) => Array.from({ length: count }, (_, i) => `w${String(i)}`).join(' ');
+
+const run = async (model: FakeStructuredModel, store = fakeStore()) => {
+  const embedder = fakeEmbedder();
+  const processed = await processJob(model, { store, embedder }, 'job-1');
+  return { processed, store, embedder };
+};
+
+test('a Pembroke is accepted and recorded with embedded chunks', async () => {
+  const { processed, store, embedder } = await run(
+    answers(parsedOutput(), verdict({ breed: 'pembroke' }), profile({ breed: 'pembroke' }))
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.equal(processed.result.corgiId, 'corgi-1');
+  const recorded = store.recorded[0]?.result;
+  assert.ok(recorded?.kind === 'accepted');
+  assert.equal(recorded.corgi.breed, 'pembroke');
+  assert.equal(recorded.chunks.length, embedder.calls[0]?.length);
+});
+
+test('a corgi with no breed stated is accepted with the breed empty', async () => {
+  const { store } = await run(answers(parsedOutput(), verdict(), profile()));
+  const recorded = store.recorded[0]?.result;
+  assert.ok(recorded?.kind === 'accepted');
+  assert.equal(recorded.corgi.breed, null);
+});
+
+test('a corgi crossbreed is accepted as its corgi breed', async () => {
+  const { store } = await run(answers(parsedOutput(), verdict({ breed: 'cardigan' }), profile()));
+  const recorded = store.recorded[0]?.result;
+  assert.ok(recorded?.kind === 'accepted');
+  assert.equal(recorded.corgi.breed, 'cardigan');
+});
+
+test('another breed is rejected with the reason, and nothing is embedded', async () => {
+  const { processed, store, embedder } = await run(
+    answers(parsedOutput(), verdict({ isCorgi: false, reason: 'This is a Labrador.' }))
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.deepEqual(processed.result, {
+    jobId: 'job-1',
+    status: 'succeeded',
+    outcome: 'rejected',
+    reason: 'This is a Labrador.'
+  });
+  assert.deepEqual(store.recorded[0]?.result, { kind: 'rejected', reason: 'This is a Labrador.' });
+  assert.equal(embedder.calls.length, 0);
+});
+
+test('a non-dog is rejected', async () => {
+  const { processed } = await run(
+    answers(parsedOutput(), verdict({ isDog: false, isCorgi: false, reason: 'An invoice.' }))
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'rejected');
+});
+
+test('a refused claim does no work', async () => {
+  const store = fakeStore({ claim: { ok: false, failure: 'conflict' } });
+  const { processed, embedder } = await run(answers(parsedOutput(), verdict()), store);
+  assert.deepEqual(processed, { kind: 'not_claimed', jobId: 'job-1', failure: 'conflict' });
+  assert.equal(store.recorded.length, 0);
+  assert.equal(embedder.calls.length, 0);
+});
+
+test('a classifier answer that fails validation records the job failed', async () => {
+  const { processed, store } = await run(answers(parsedOutput(), { isDog: 'maybe' }));
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.status, 'failed');
+  assert.equal(store.recorded[0]?.result.kind, 'failed');
+});
+
+test('notes are given to the model and embedded with the document', async () => {
+  const store = fakeStore({ claim: { ok: true, value: claimedJob({ notes: 'Owner: Sam' }) } });
+  const { embedder } = await run(answers(parsedOutput(), verdict(), profile()), store);
+  assert.match(embedder.calls[0]?.[0] ?? '', /Owner: Sam/);
+});
+
+const pdfJob = (overrides = {}) =>
+  fakeStore({
+    claim: {
+      ok: true,
+      value: claimedJob({
+        filename: 'biscuit.pdf',
+        mimeType: 'application/pdf',
+        contentBase64: 'JVBERi0x',
+        ...overrides
+      })
+    }
+  });
+
+const recordingModel = (...responses: unknown[]) =>
+  new RecordingModel(responses.map((r) => JSON.stringify(r)));
+
+test('a PDF is sent to the parser as a file block and accepted with its parsed document', async () => {
+  const model = recordingModel(parsedOutput(), verdict(), profile());
+  const { processed, store } = await run(model, pdfJob());
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.deepEqual(model.seen[0]?.[1]?.content, [
+    { type: 'file', mimeType: 'application/pdf', data: 'JVBERi0x' }
+  ]);
+  const recorded = store.recorded[0]?.result;
+  assert.ok(recorded?.kind === 'accepted');
+  assert.equal(recorded.parsed.documentKind, 'vet_record');
+  assert.equal(recorded.parsed.title, 'Biscuit');
+  assert.equal(recorded.parsed.documentDate, '2026-05-01');
+});
+
+test('an image is sent to the parser as an image block and accepted', async () => {
+  const model = recordingModel(parsedOutput(), verdict(), profile());
+  const store = pdfJob({
+    filename: 'biscuit.png',
+    mimeType: 'image/png',
+    contentBase64: 'iVBORw0K'
+  });
+  const { processed } = await run(model, store);
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.deepEqual(model.seen[0]?.[1]?.content, [
+    { type: 'image', mimeType: 'image/png', data: 'iVBORw0K' }
+  ]);
+});
+
+test('plain text is decoded and sent as a text block', async () => {
+  const model = recordingModel(parsedOutput(), verdict(), profile());
+  await run(model);
+  assert.deepEqual(model.seen[0]?.[1]?.content, [
+    { type: 'text', text: 'Biscuit is a Pembroke Welsh Corgi. Vaccinated in May.' }
+  ]);
+});
+
+test('a document with no readable content is rejected, not failed, and nothing else runs', async () => {
+  const model = recordingModel(parsedOutput({ readable: false, markdown: '' }));
+  const { processed, store, embedder } = await run(model, pdfJob());
+  assert.ok(processed.kind === 'finished');
+  assert.deepEqual(processed.result, {
+    jobId: 'job-1',
+    status: 'succeeded',
+    outcome: 'rejected',
+    reason: 'No readable content was found in the document.'
+  });
+  assert.equal(store.recorded[0]?.result.kind, 'rejected');
+  assert.equal(model.seen.length, 1);
+  assert.equal(embedder.calls.length, 0);
+});
+
+test('a parse output that fails validation records the job failed', async () => {
+  const { processed, store } = await run(answers({ readable: true, markdown: 5 }), pdfJob());
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.status, 'failed');
+  assert.deepEqual(store.recorded[0]?.result, {
+    kind: 'failed',
+    reason: 'The document could not be read.'
+  });
+});
+
+test('a truncated parse output records the job failed', async () => {
+  const model = new FakeStructuredModel(['{"readable": true, "markdown": "# Bisc']);
+  const { processed } = await run(model, pdfJob());
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.status, 'failed');
+});
+
+test('an unsupported file type records the job failed without calling the model', async () => {
+  const model = recordingModel(parsedOutput());
+  const { processed } = await run(model, pdfJob({ mimeType: 'application/msword' }));
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.status, 'failed');
+  assert.equal(model.seen.length, 0);
+});
+
+test('the classifier receives the parsed Markdown, not the file', async () => {
+  const model = recordingModel(
+    parsedOutput({ markdown: '# Biscuit\n\nParsed body.' }),
+    verdict(),
+    profile()
+  );
+  await run(model, pdfJob());
+  const classifierInput = model.seen[1]?.[1]?.content;
+  assert.equal(classifierInput, '# Biscuit\n\nParsed body.');
+  assert.doesNotMatch(JSON.stringify(model.seen[1]), /JVBERi0x/);
+});
+
+test('a result already recorded by another processor is reported, not the computed one', async () => {
+  const store = fakeStore({
+    record: {
+      ok: true,
+      value: indexingJob({
+        status: 'succeeded',
+        outcome: 'rejected',
+        reason: 'Recorded as a Labrador.'
+      })
+    }
+  });
+  const { processed } = await run(
+    answers(parsedOutput(), verdict({ breed: 'pembroke' }), profile()),
+    store
+  );
+  assert.equal(store.recorded[0]?.result.kind, 'accepted');
+  assert.ok(processed.kind === 'finished');
+  assert.deepEqual(processed.result, {
+    jobId: 'job-1',
+    status: 'succeeded',
+    outcome: 'rejected',
+    reason: 'Recorded as a Labrador.'
+  });
+  assert.equal(processed.profileName, undefined);
+});
+
+test('a stored failure is reported over a computed acceptance', async () => {
+  const store = fakeStore({
+    record: { ok: true, value: indexingJob({ status: 'failed', reason: 'Stored failure.' }) }
+  });
+  const { processed } = await run(answers(parsedOutput(), verdict(), profile()), store);
+  assert.ok(processed.kind === 'finished');
+  assert.deepEqual(processed.result, {
+    jobId: 'job-1',
+    status: 'failed',
+    reason: 'Stored failure.'
+  });
+});
+
+const failedReason = (store: ReturnType<typeof fakeStore>) => {
+  const recorded = store.recorded[0]?.result;
+  assert.ok(recorded?.kind === 'failed');
+  return recorded.reason;
+};
+
+const textJob = (text: string) =>
+  fakeStore({
+    claim: {
+      ok: true,
+      value: claimedJob({ contentBase64: Buffer.from(text).toString('base64') })
+    }
+  });
+
+test('a text file too long for the output budget is refused without calling the model', async () => {
+  const model = recordingModel(parsedOutput());
+  const store = textJob(words(PARSE_MAX_OUTPUT_TOKENS + 1000));
+  const { processed } = await run(model, store);
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.status, 'failed');
+  assert.equal(failedReason(store), 'The document is too long to index.');
+  assert.equal(model.seen.length, 0);
+});
+
+test('a parse that stopped at the output budget fails as too long, whatever it returned', async () => {
+  const truncated = '{"readable": true, "markdown": "# Bisc';
+  const complete = JSON.stringify(parsedOutput());
+  for (const location of ['response_metadata', 'additional_kwargs'] as const) {
+    for (const response of [truncated, complete]) {
+      const store = pdfJob();
+      const model = new FakeStructuredModel([response], {
+        stopReason: { location, value: 'max_tokens' }
+      });
+      const { processed } = await run(model, store);
+      assert.ok(processed.kind === 'finished');
+      assert.equal(failedReason(store), 'The document is too long to index.');
+    }
+  }
+});
+
+test('a truncated parse that did not stop at the budget is a read failure, not too long', async () => {
+  const store = pdfJob();
+  await run(new FakeStructuredModel(['{"readable": true, "markdown": "# Bisc']), store);
+  assert.equal(failedReason(store), 'The document could not be read.');
+});
+
+test('heading-only Markdown fails with its own reason and embeds nothing', async () => {
+  const { store, embedder } = await run(
+    answers(parsedOutput({ markdown: '# Biscuit' }), verdict(), profile())
+  );
+  assert.equal(failedReason(store), 'The document has no content to index.');
+  assert.equal(embedder.calls.length, 0);
+});
+
+test('an embedder failure, a malformed result and an unexpected error have distinct reasons', async () => {
+  const reasons = new Set<string>();
+
+  const embedFails = fakeStore();
+  await processJob(
+    answers(parsedOutput(), verdict(), profile()),
+    { store: embedFails, embedder: { embed: () => Promise.reject(new Error('boom')) } },
+    'job-1'
+  );
+  reasons.add(failedReason(embedFails));
+
+  const malformed = fakeStore();
+  await processJob(
+    answers(parsedOutput(), verdict(), profile()),
+    { store: malformed, embedder: { embed: (texts) => Promise.resolve(texts.map(() => [0.1])) } },
+    'job-1'
+  );
+  reasons.add(failedReason(malformed));
+
+  const unexpected = fakeStore({
+    claim: {
+      ok: true,
+      value: {
+        ...claimedJob(),
+        get notes(): string {
+          throw new Error('postgres://corgi:hunter2@db/corgi_api');
+        }
+      }
+    }
+  });
+  await run(answers(parsedOutput(), verdict(), profile()), unexpected);
+  reasons.add(failedReason(unexpected));
+
+  assert.deepEqual([...reasons].sort(), [
+    'The document could not be embedded.',
+    'The document could not be processed.',
+    'The result could not be built from the document.'
+  ]);
+  assert.doesNotMatch(JSON.stringify(unexpected.recorded), /hunter2/);
+});
+
+test('a failure write that returns the stored acceptance is reported as accepted', async () => {
+  const store = fakeStore();
+  let writes = 0;
+  store.recordResult = (_jobId, _result): ReturnType<typeof store.recordResult> => {
+    writes++;
+    return Promise.resolve(
+      writes === 1
+        ? { ok: false, failure: 'unavailable' }
+        : {
+            ok: true,
+            value: indexingJob({ status: 'succeeded', outcome: 'accepted', corgiId: 'corgi-1' })
+          }
+    );
+  };
+  const { processed } = await run(answers(parsedOutput(), verdict(), profile()), store);
+  assert.equal(writes, 2);
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.equal(processed.result.corgiId, 'corgi-1');
+  assert.equal(processed.profileName, 'Biscuit');
+});
+
+test('a result write the store never answers completes the run as not stored', async () => {
+  const claimed = claimedJob();
+  const store = createHttpCorgiStore(
+    'http://api.test',
+    (url, init) => {
+      if (url.endsWith('/claim')) return Promise.resolve(Response.json(claimed));
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new Error('aborted'));
+        });
+      });
+    },
+    20
+  );
+  const processed = await processJob(
+    answers(parsedOutput(), verdict(), profile()),
+    { store, embedder: fakeEmbedder() },
+    'job-1'
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.status, 'failed');
+  assert.equal(processed.result.outcome, undefined);
+  assert.equal(processed.result.reason, 'The result could not be stored.');
+  assert.equal(processed.profileName, undefined);
+});

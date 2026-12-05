@@ -92,7 +92,6 @@ test('search filters by metadata, sorts and reports the total', async (t) => {
       id
     ]);
   }
-  // Make the update order explicit, independent of clock resolution
   await threads.set(a, { kind: 'patch', metadata: { touched: true } });
 
   const page = await collect(

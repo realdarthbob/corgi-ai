@@ -1,0 +1,53 @@
+# Learnings
+
+Mistakes caught while building Corgi AI, and what was done about them. `corgi-learner` reads
+this to spot recurring patterns and to avoid re-proposing a rejected change; the
+`corgi-self-correction` skill describes how entries are added. Newest first.
+
+Each entry records: date, change, finding (who caught it, where), root cause, and the outcome:
+`applied P<n> to <file>`, `rejected: <reason>` or `logged only`.
+
+## 2026-12-04 — remove-drizzle-orm
+
+- **Stale comment rule left in skills.** Reviewer (should-fix) `corgi-api-route:13,262`,
+  `corgi-agent-graph:15`; verifier follow-up REIMPLEMENT `corgi-api-route:126`,
+  `corgi-testing:37`, `corgi-agent-graph:303` (deleted `env.schema.test.ts`). Root cause: task
+  1.2's grep covered only `AGENTS.md .claude/agents` and one phrasing. Outcome: applied P1 to
+  `.claude/agents/corgi-planner.md`.
+- **Task verifications that could not pass on their own task.** Implementer: 3.2's verify
+  needed files 3.3 deleted; 3.3's grep matched the verifier's intended ORM probe; 4.1 named a
+  non-existent `npm run check -w`; comment-only diff checks needed a baseline because the tree
+  was dirty. Root cause: verifications were never dry-run. Outcome: applied P2 to
+  `openspec/config.yaml`.
+- **Coverage lost by trimming route tests.** Reviewer (should-fix): `recordParsed` column mapping
+  and chunk content/order no longer asserted; tester passed it. Root cause: `corgi-testing` maps
+  added code to tests but not removed assertions. Outcome: applied P3 to
+  `.agents/skills/corgi-testing/SKILL.md`.
+- **README lost its database setup.** Reviewer (should-fix): no step to create `corgi_api` and
+  apply V001 once the migrate script was gone. Root cause: the docs pairing rule omitted README.
+  Outcome: applied P4 to `openspec/config.yaml`.
+- **Security comments kept without a named category.** Agent implementer and verifier:
+  fixed-error-string comments in `process-job.ts`, `embedder.ts`. Root cause: the comment rule's
+  list omitted security invariants. Outcome: applied P5 to
+  `.agents/skills/corgi-conventions/SKILL.md`, plus the restated lists in `AGENTS.md`,
+  `corgi-architecture-verifier.md` and `corgi-reviewer.md`.
+- **Lint-required comment.** Agent implementer and verifier: `catch { // parsed stays null }` in
+  `apps/agent/src/indexing/testing.ts` needed by `no-empty`. Root cause: rule silent on it.
+  Outcome: applied P6 (keep it, limited to what the empty block means) to `corgi-conventions`.
+- **Comment categories copied into many prompts.** Same root cause as the stale-rule finding.
+  Outcome: applied P7 to `corgi-api-impl.md`, `corgi-agent-impl.md`, `corgi-web-impl.md`
+  (pointer to `corgi-conventions` › Comments).
+- **Planner artifacts failed `format:check`.** Implementer / orchestrator: `proposal.md`,
+  `design.md`, `tasks.md` needed prettier before 6.1. Outcome: applied P8 to
+  `.claude/agents/corgi-planner.md`.
+- **ROLLBACK failure masked the original error.** Reviewer (should-fix)
+  `apps/api/src/dao/transaction-runner.ts`. Root cause: `corgi-api-route` described ROLLBACK but
+  not its failure. Outcome: fixed in code; applied P9 to `.agents/skills/corgi-api-route/SKILL.md`.
+- **Design signature rejected by lint.** Implementer: design.md §1 `query<R>` failed
+  `no-unnecessary-type-parameters`; design synced. Outcome: logged only.
+- **Weak tester test.** Reviewer: the date test only showed `get` does not throw; replaced during
+  fixes. Outcome: logged only (if it recurs: assert returned values in `corgi-testing` §2).
+- **Reviewer nits not fixed** (human chose not to): `CLAIMABLE` hard-codes `$1`; `toSql`
+  imported from `'pgvector'` vs docs' `pgvector/pg`; `corgi-api-route` row-schema example uses
+  `z.uuid()`; unused exports `CorgiRow`, `DocumentRow`, exported `createPgliteTransactionRunner`;
+  migration filename examples in skills don't match the repo. Outcome: logged only.

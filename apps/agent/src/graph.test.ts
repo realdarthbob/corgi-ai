@@ -6,12 +6,13 @@ import { MemorySaver } from '@langchain/langgraph';
 import { FakeListChatModel } from '@langchain/core/utils/testing';
 import { corgiAgentStateSchema } from '@corgi-ai/shared';
 import { AIMessage, HumanMessage, type BaseMessage } from '@langchain/core/messages';
+import { fakeDeps } from '@/indexing/testing.ts';
 import { CorgiState, createCorgiGraph, notUnderstood, routingDecision } from '@/graph.ts';
 
 const run = promisify(execFile);
 
 test('createCorgiGraph builds with a fake chat model and no environment', () => {
-  const graph = createCorgiGraph(new FakeListChatModel({ responses: ['unused'] }));
+  const graph = createCorgiGraph(new FakeListChatModel({ responses: ['unused'] }), fakeDeps());
   assert.ok(typeof graph.invoke === 'function');
 });
 
@@ -51,7 +52,7 @@ const classifying = (intent: string) =>
   new FakeListChatModel({ responses: [JSON.stringify({ intent })] });
 
 const nodesThatRan = async (intent: string, text: string) => {
-  const graph = createCorgiGraph(classifying(intent));
+  const graph = createCorgiGraph(classifying(intent), fakeDeps());
   const ran: string[] = [];
   const stream = await graph.stream(
     { messages: [new HumanMessage(text)] },
@@ -72,7 +73,7 @@ test('a search intent is routed to the search branch', async () => {
 });
 
 test('the chosen intent is readable from the result state', async () => {
-  const result = await createCorgiGraph(classifying('search')).invoke({
+  const result = await createCorgiGraph(classifying('search'), fakeDeps()).invoke({
     messages: [new HumanMessage('when was Biscuit vaccinated?')]
   });
   assert.equal(result.intent, 'search');
@@ -80,7 +81,7 @@ test('the chosen intent is readable from the result state', async () => {
 
 test('the router records the intent and contributes no message', async () => {
   for (const intent of ['indexing', 'search']) {
-    const graph = createCorgiGraph(classifying(intent));
+    const graph = createCorgiGraph(classifying(intent), fakeDeps());
     const input = { messages: [new HumanMessage('hello')] };
 
     const updates: Record<string, Record<string, unknown> | undefined>[] = [];
@@ -109,7 +110,7 @@ test('a stale intent from an earlier turn does not decide the route of an unrout
   const model = new FakeListChatModel({
     responses: [JSON.stringify({ intent: 'indexing' }), JSON.stringify({ intent: 'gossip' })]
   });
-  const graph = createCorgiGraph(model, new MemorySaver());
+  const graph = createCorgiGraph(model, fakeDeps(), new MemorySaver());
   const config = { configurable: { thread_id: 'multi-turn' } };
 
   await graph.invoke({ messages: [new HumanMessage('save this vet report')] }, config);
@@ -134,7 +135,11 @@ test('a stale intent from an earlier turn does not decide the route of an unrout
 });
 
 test('the routing fallback sends a state with no intent to the not-understood reply', async () => {
-  const state = { messages: [new HumanMessage('hi')], intent: undefined };
+  const state = {
+    messages: [new HumanMessage('hi')],
+    intent: undefined,
+    indexingResult: undefined
+  };
   assert.equal(routingDecision(state, {}), 'fallback');
 
   const [reply] = notUnderstood().messages;
@@ -143,19 +148,18 @@ test('the routing fallback sends a state with no intent to the not-understood re
 });
 
 const reply = async (intent: string, text: string) => {
-  const result = await createCorgiGraph(classifying(intent)).invoke({
+  const result = await createCorgiGraph(classifying(intent), fakeDeps()).invoke({
     messages: [new HumanMessage(text)]
   });
   return result.messages;
 };
 
-test('an indexing run ends with the human message and exactly one acknowledgement', async () => {
+test('an indexing run with no document ends with exactly one request to submit it', async () => {
   const messages = await reply('indexing', 'save this vet report');
   assert.equal(messages.length, 2);
   assert.ok(HumanMessage.isInstance(messages[0]));
   assert.ok(AIMessage.isInstance(messages[1]));
-  assert.match(messages[1].text, /understood/);
-  assert.match(messages[1].text, /storing documents is not available yet/);
+  assert.match(messages[1].text, /submit the document/);
 });
 
 test('a search run ends with the human message and exactly one not-implemented reply', async () => {

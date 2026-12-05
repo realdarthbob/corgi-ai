@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import { healthResponseSchema } from '@corgi-ai/shared';
 import { initApi } from '@/api.ts';
 import type { HealthCheckedDatabase } from '@/routes/health.ts';
+import { inertDeps } from '@/testing.ts';
 
 const reachable: HealthCheckedDatabase = { ping: () => Promise.resolve() };
 const unreachable: HealthCheckedDatabase = {
@@ -14,7 +15,7 @@ const unreachable: HealthCheckedDatabase = {
 
 async function buildApp(database: HealthCheckedDatabase = reachable) {
   const app = Fastify();
-  await initApi(app, { database });
+  await initApi(app, { database, ...inertDeps });
   return app;
 }
 

@@ -17,7 +17,6 @@ export default defineConfig(({ mode }) => {
     server: {
       port,
       strictPort: true,
-      // Forward API and agent calls in dev, so the browser sees one origin
       proxy: {
         '/api': env.API_URL ?? 'http://localhost:3000',
         // Agent Server routes live at the root (/threads, /runs, /ok), so strip the prefix

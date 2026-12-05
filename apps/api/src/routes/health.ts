@@ -30,7 +30,6 @@ export async function healthRoutes(app: FastifyInstance, options: HealthRouteOpt
     try {
       await withTimeout(options.database.ping(), PING_TIMEOUT_MS);
     } catch (err) {
-      // Details stay in the server log; the client only learns that the check failed
       request.log.error({ err }, 'Database health check failed');
       const body: HealthResponse = { status: 'error' };
       return reply.code(503).send(body);

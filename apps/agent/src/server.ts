@@ -2,8 +2,11 @@ import { CORGI_ASSISTANT_ID } from '@corgi-ai/shared';
 import { StartServerSchema, startServer } from '@langchain/langgraph-api/server';
 import { fileURLToPath } from 'node:url';
 import { env } from '@/env.ts';
+import { createPoller } from '@/indexing/poller.ts';
+import { processJob } from '@/indexing/process-job.ts';
+import { indexingDeps, model } from '@/runtime.ts';
 
-const { host } = await startServer(
+const { host, cleanup } = await startServer(
   StartServerSchema.parse({
     port: env.PORT,
     host: env.HOST,
@@ -15,3 +18,29 @@ const { host } = await startServer(
 );
 
 process.stdout.write(`Corgi agent listening on http://${host}\n`);
+
+const poller = createPoller({
+  store: indexingDeps.store,
+  process: (jobId) => processJob(model, indexingDeps, jobId),
+  intervalMs: env.INDEXING_POLL_INTERVAL_MS,
+  graceMs: env.INDEXING_POLL_GRACE_MS,
+  log: (message) => process.stderr.write(`${message}\n`)
+});
+
+if (env.INDEXING_POLL_ENABLED) {
+  poller.start();
+  process.stdout.write(
+    `Indexing poller running every ${String(env.INDEXING_POLL_INTERVAL_MS)}ms\n`
+  );
+}
+
+let shuttingDown = false;
+const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  await poller.stop();
+  await cleanup();
+  process.exit(0);
+};
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());

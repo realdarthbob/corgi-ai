@@ -16,10 +16,12 @@
   "dependencies": {
     "@corgi-ai/shared": "*",
     "@langchain/anthropic": "^1.6.5",
-    "@langchain/core": "^1.4.1",
+    "@langchain/core": "^1.5.1",
     "@langchain/langgraph": "^1.7.4",
     "@langchain/langgraph-api": "1.7.2",
+    "@langchain/textsplitters": "^1.0.2",
     "hono": "4.13.18",
+    "js-tiktoken": "^1.0.21",
     "pg": "^8.23.1",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"

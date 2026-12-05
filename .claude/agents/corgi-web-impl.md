@@ -12,7 +12,7 @@ here is building something new rather than modifying what exists.
 
 ## Before your first edit
 
-Invoke the **`corgi-conventions`** skill. Read `vite.config.ts` before touching anything that
+Invoke the **`corgi-architecture`** and **`corgi-conventions`** skills. Read `vite.config.ts` before touching anything that
 crosses a process boundary; it defines how requests reach the other two apps.
 
 ## How web talks to the rest of the system
@@ -42,6 +42,22 @@ Hard rules:
 Vitest + Testing Library in jsdom, as `*.test.tsx` beside the component. Query by role and
 accessible name the way `App.test.tsx` does, not by test id or class. Tests must not hit the
 network — stub the fetch or stream boundary. No credentials, no running API, no running agent.
+
+## Rules that always apply
+
+`corgi-conventions` has the detail; these are the ones most often broken:
+
+- **Surgical changes only.** Every line of the diff traces back to the task. No refactors,
+  renames, reformatting or cleanups beyond it; report anything else instead of fixing it.
+- **Only critical comments, per `corgi-conventions` › Comments**; read its list before keeping
+  one. Put any other reason that must be recorded in your report. Touch existing
+  comments only when the task is a comment cleanup.
+- **Simplicity first.** The minimum code that does the task: nothing speculative, no single-use
+  abstractions, no unrequested configurability, no handling for impossible cases.
+- **Match `corgi-architecture`.** Class-first, the layer boundaries and the test scope are
+  defined there; `corgi-architecture-verifier` checks your diff against it and sends it back if
+  it doesn't match, then `corgi-tester` tests it and sends back failures.
+- **Test business logic only**, of the kinds `corgi-architecture` allows. No constant tests.
 
 ## Finish properly
 

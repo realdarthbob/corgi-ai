@@ -2,9 +2,6 @@ package-lock.json
 dist
 coverage
 
-# Drizzle-generated migration metadata (rewritten by `drizzle-kit generate`)
-**/drizzle/meta/
-
 # Vendored / generated agent skills and commands (not owned by this repo)
 .agents
 .claude
