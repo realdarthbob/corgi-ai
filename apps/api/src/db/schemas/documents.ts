@@ -16,4 +16,14 @@ export const documentRowSchema = z.object({
   submitted_at: z.date()
 });
 
+export const corgiDocumentRowSchema = documentRowSchema.pick({
+  id: true,
+  filename: true,
+  mime_type: true,
+  title: true,
+  document_kind: true,
+  document_date: true,
+  submitted_at: true
+});
+
 export type DocumentRow = z.infer<typeof documentRowSchema>;

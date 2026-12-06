@@ -67,11 +67,14 @@ Write the minimum code that solves the problem. Nothing speculative.
 - **No abstractions for single-use code.** A helper, interface or wrapper earns its place with a
   second caller, not before.
 - **No error handling for impossible cases.** Don't guard against states the types and the code
-  already rule out. The one sanctioned guard is narrowing after `RETURNING`:
+  already rule out; a value Zod has parsed is trusted as typed. The one sanctioned guard is
+  narrowing after `RETURNING`, nowhere else:
   `if (!row) throw new Error('... returned no row')`. It narrows `T | undefined` and is not
   speculative, so reviewers don't flag it.
 - **Use the constant, never a copy of its value.** Code and text that state a defined value
   (a limit, a size, a count) derive it from its constant.
+- **Define it once.** A value or piece of logic that a second file needs moves to one shared
+  place (the workspace's constants or a helper class); never copy it.
 - **If 200 lines could be 50, rewrite it.** Ask: would a senior engineer call this
   overcomplicated? If yes, simplify before you hand it off.
 
@@ -131,7 +134,7 @@ Rules:
 
 | App   | Declared in         | Variables                                                                                                                                                                                                       |
 | ----- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| api   | `src/env.schema.ts` | `PORT`, `HOST`, `DATABASE_URL` (required), `JOB_LEASE_SECONDS`, `JOB_MAX_ATTEMPTS`                                                                                                                              |
+| api   | `src/env.schema.ts` | `PORT`, `HOST`, `DATABASE_URL` (required), `JOB_LEASE_SECONDS`, `JOB_MAX_ATTEMPTS`, `IMAGE_STORAGE_DIR`                                                                                                         |
 | agent | `src/env.schema.ts` | `PORT`, `HOST`, `CORS_ORIGINS`, `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY`, `DATABASE_URL` (required, unused until thread persistence), `ANTHROPIC_MODEL`, `API_URL`, `INDEXING_POLL_*`, optional `LANGSMITH_*`       |
 | web   | `vite.config.ts`    | `WEB_PORT`, `API_URL`, `AGENT_URL`                                                                                                                                                                              |
 

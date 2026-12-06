@@ -20,6 +20,7 @@ changed file, decide which test kind covers it:
 | `apps/api/src/services/<n>/...`           | `<n>.service.test.ts`: fake DAOs and a fake `TransactionRunner`         |
 | `apps/api/src/dao/<n>.dao.ts`             | `<n>.dao.test.ts`: against a PGlite with every migration applied        |
 | `apps/api/src/utils/*`, row schemas       | Through the route or service that uses it, never on its own             |
+| `apps/api/src/storage/*`                  | Through its service (a fake store) and routes (the real store over a temp directory from `buildTestApp`) |
 | `apps/agent/src/graph.ts`, `subgraphs/*`  | Node tests (one node, fake model and deps) and graph integration tests  |
 | `apps/agent/src/indexing/*`               | Through `processIndexingJob` / the subgraph with `fakeDeps()`           |
 | `apps/web/src/**/*.tsx`                   | Component behaviour through Testing Library                             |
@@ -62,7 +63,9 @@ for the deletion.
   shell are exercised as a user sees them; `apps/web/src/test-setup.ts` provides Testing Library
   cleanup and the `window.matchMedia` stub jsdom lacks. Each web module keeps its test data builders
   (`makeJob`, `makeCorgi`) in its own `test-fixtures.ts`; a module's tests never import another
-  module's fixtures. Vendored shadcn quirks: `BreadcrumbPage` has `role="link"`, so scope link
+  module's fixtures. Web data access is tested by rendering pages through `renderApp` with the
+  HTTP class over a fake `fetch` that returns `Response` objects and records requests.
+  Vendored shadcn quirks: `BreadcrumbPage` has `role="link"`, so scope link
   queries with `within(getByRole('navigation', { name: 'breadcrumb' }))` or the sidebar; the
   sidebar has no landmark role, so it alone is located by `[data-slot="sidebar"]`.
 

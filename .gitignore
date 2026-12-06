@@ -94,3 +94,6 @@ Thumbs.db
 
 # LangGraph Agent Server local dev storage
 .langgraph_api/
+
+# API corgi photo storage
+apps/api/data/

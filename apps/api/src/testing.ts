@@ -1,13 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { vector } from '@electric-sql/pglite/vector';
 import Fastify from 'fastify';
 import { initApi, type ApiDeps } from '@/api.ts';
 import { daosOver, type TransactionRunner } from '@/dao/transaction-runner.ts';
-import { createCorgiService } from '@/services/corgi.service.ts';
+import { DefaultCorgiService } from '@/services/corgi/corgi.service.ts';
 import { createIndexingJobService } from '@/services/indexing-job/indexing-job.service.ts';
 import { DefaultJobService } from '@/services/job/job.service.ts';
+import { LocalImageStore, type ImageStore } from '@/storage/image-store.ts';
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url));
 
@@ -28,17 +31,17 @@ const unused = () => Promise.reject(new Error('service not available in this tes
 export const inertDeps: Omit<ApiDeps, 'database'> = {
   jobs: { submit: unused, list: unused, get: unused },
   indexingJobs: { get: unused, list: unused, claim: unused, recordResult: unused },
-  corgis: { list: unused, upsertProfile: unused }
+  corgis: { list: unused, get: unused, image: unused, upsertProfile: unused }
 };
 
 export function createPgliteTransactionRunner(client: PGlite): TransactionRunner {
   return { run: (fn) => client.transaction((tx) => fn(daosOver(tx))) };
 }
 
-export function createTestServices(client: PGlite) {
+export function createTestServices(client: PGlite, images: ImageStore) {
   const daos = daosOver(client);
   const transactions = createPgliteTransactionRunner(client);
-  const corgis = createCorgiService({ corgis: daos.corgis });
+  const corgis = new DefaultCorgiService(daos.corgis, images, daos.documents);
   return {
     jobs: new DefaultJobService(transactions, daos.jobs, 3),
     indexingJobs: createIndexingJobService({
@@ -47,6 +50,7 @@ export function createTestServices(client: PGlite) {
       documents: daos.documents,
       jobs: daos.jobs,
       corgis,
+      images,
       leaseSeconds: 900,
       maxAttempts: 3
     }),
@@ -60,7 +64,9 @@ export async function buildTestApp(
 ) {
   const { client } = await createTestDatabase(t);
   const app = Fastify();
-  const services = createTestServices(client);
+  const imageDir = await mkdtemp(`${tmpdir()}/corgi-images-`);
+  t.after(() => rm(imageDir, { recursive: true, force: true }));
+  const services = createTestServices(client, new LocalImageStore(imageDir));
   await initApi(app, {
     database: reachable,
     ...services,

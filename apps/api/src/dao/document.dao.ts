@@ -1,7 +1,7 @@
 import { toSql } from 'pgvector';
-import type { DocumentKind } from '@corgi-ai/shared';
+import type { CorgiDocument, DocumentKind } from '@corgi-ai/shared';
 import type { Queryable } from '@/db/queryable.ts';
-import { documentRowSchema } from '@/db/schemas/documents.ts';
+import { corgiDocumentRowSchema, documentRowSchema } from '@/db/schemas/documents.ts';
 
 export interface NewDocument {
   filename: string;
@@ -37,6 +37,7 @@ export interface DocumentDao {
   get(id: string): Promise<StoredDocument | null>;
   insertChunks(chunks: { documentId: string; corgiId: string; chunks: NewChunk[] }): Promise<void>;
   recordParsed(id: string, update: { corgiId: string; parsed: ParsedFields }): Promise<void>;
+  listForCorgi(corgiId: string): Promise<CorgiDocument[]>;
 }
 
 const COLUMNS =
@@ -96,6 +97,27 @@ export function createDocumentDao(q: Queryable): DocumentDao {
          WHERE id = $1`,
         [id, corgiId, parsed.markdown, parsed.title, parsed.documentKind, parsed.documentDate]
       );
+    },
+
+    async listForCorgi(corgiId) {
+      const { rows } = await q.query(
+        `SELECT id, filename, mime_type, title, document_kind, document_date::text AS document_date,
+                submitted_at
+         FROM documents WHERE corgi_id = $1 ORDER BY submitted_at DESC, id DESC`,
+        [corgiId]
+      );
+      return rows.map((raw) => {
+        const row = corgiDocumentRowSchema.parse(raw);
+        return {
+          documentId: row.id,
+          filename: row.filename,
+          mimeType: row.mime_type,
+          title: row.title,
+          documentKind: row.document_kind,
+          documentDate: row.document_date,
+          submittedAt: row.submitted_at.toISOString()
+        };
+      });
     }
   };
 }

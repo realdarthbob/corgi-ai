@@ -3,7 +3,8 @@ export const PARSE_PROMPT = `You convert one submitted document, which may be a 
   - markdown: the whole document as Markdown, in reading order. Keep headings, lists and tables. Transcribe handwriting and scanned text as faithfully as you can. Do not summarise, translate or add anything the document does not contain. Empty when readable is false.
   - title: a short title the document states or clearly implies, or null.
   - documentKind: "vet_record", "vaccination", "pedigree", "feeding_plan", "training_note", or "other" when none fit.
-  - documentDate: the ISO date (YYYY-MM-DD) the document is about, or null when it states none.`;
+  - documentDate: the ISO date (YYYY-MM-DD) the document is about, or null when it states none.
+  - photo: the photograph of the dog the document is about, choosing the one that shows it most clearly when there are several, as page (1-based; 1 for an image) and box with x, y the top-left corner and w, h the size, each a fraction 0 to 1 of the page's width or height; null when there is no photograph of the dog.`;
 
 export const CLASSIFIER_PROMPT = `You decide whether a submitted document is about a corgi.
 A corgi is a Pembroke Welsh Corgi or a Cardigan Welsh Corgi. No other breed qualifies.

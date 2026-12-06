@@ -12,6 +12,7 @@ RUN npm ci --omit=dev --ignore-scripts -w @corgi-ai/api
 
 FROM node:26-alpine
 ENV NODE_ENV=production
+ENV IMAGE_STORAGE_DIR=/data/images
 WORKDIR /app
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node packages/config/package.json packages/config/tsconfig.base.json ./packages/config/
@@ -20,6 +21,8 @@ COPY --chown=node:node packages/shared/src ./packages/shared/src
 COPY --chown=node:node apps/api/package.json apps/api/tsconfig.json ./apps/api/
 COPY --chown=node:node apps/api/src ./apps/api/src
 WORKDIR /app/apps/api
+RUN mkdir -p /data/images && chown node:node /data/images
+VOLUME ["/data/images"]
 USER node
 EXPOSE 3000
 CMD ["/app/node_modules/.bin/tsx", "src/index.ts"]

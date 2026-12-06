@@ -104,6 +104,13 @@ agree on those shapes without importing one another.
   the fields that outcome defines, so an accepted result cannot omit its parsed document, its
   corgi or its chunks
 
+#### Scenario: Accepted result may carry a photo
+
+- **WHEN** an accepted result is validated
+- **THEN** it may carry a photo made of the JPEG MIME type and base64 image data no larger than
+  the per-file size limit, and a photo with any other MIME type, data that is not base64 or data
+  over that limit is refused; a rejected or failed result carries no photo
+
 #### Scenario: Parsed document has one shape
 
 - **WHEN** the agent produces a parsed document and the API stores one
@@ -161,7 +168,7 @@ type from its declared type and extension, so the console and the API enforce id
 The shared package SHALL export validation schemas and matching types for paged job and corgi
 lists, the queries that request them, a job with its derived status and document counts, a job
 detail carrying its documents with their processing state and the maximum number of attempts,
-and a corgi detail with an optional image URL.
+and a corgi detail with an optional image path and the documents that enriched the corgi.
 
 #### Scenario: Paged list shape
 
@@ -191,4 +198,9 @@ and a corgi detail with an optional image URL.
 #### Scenario: Corgi image URL
 
 - **WHEN** a corgi detail is validated
-- **THEN** its image URL is either absent (null) or an absolute `http` or `https` URL, and any other scheme is rejected
+- **THEN** its image URL is either absent (null) or the path `/api/v1/corgis/<id>/image`, relative to the API's origin, and an absolute URL or any other path is rejected
+
+#### Scenario: Corgi detail carries its documents
+
+- **WHEN** a corgi detail is validated
+- **THEN** it carries every field of a listed corgi and a list, possibly empty, of documents each with its identifier, filename, MIME type, parsed title or null, kind or null, date or null, and submission time

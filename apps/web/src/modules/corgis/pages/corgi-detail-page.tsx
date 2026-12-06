@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
 import { CorgiAvatar } from '@/modules/corgis/components/corgi-avatar.tsx';
+import { CorgiDocumentsTable } from '@/modules/corgis/components/corgi-documents-table.tsx';
 import { useCorgiDetail } from '@/modules/corgis/hooks/use-corgi-detail.ts';
 
 export function CorgiDetailPage() {
@@ -17,28 +18,38 @@ export function CorgiDetailPage() {
     content = <p>Corgi not found.</p>;
   } else {
     content = (
-      <Card>
-        <CardHeader className="flex items-center gap-4">
-          <CorgiAvatar name={corgi.name} imageUrl={corgi.imageUrl} />
-          <CardTitle>{corgi.name}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
-            <dt className="text-muted-foreground">Name</dt>
-            <dd>{corgi.name}</dd>
-            <dt className="text-muted-foreground">Breed</dt>
-            <dd>{corgi.breed ?? '—'}</dd>
-            <dt className="text-muted-foreground">Date of birth</dt>
-            <dd>{corgi.birthDate ?? '—'}</dd>
-            <dt className="text-muted-foreground">Description</dt>
-            <dd>{corgi.description}</dd>
-            <dt className="text-muted-foreground">Created</dt>
-            <dd>{corgi.createdAt}</dd>
-            <dt className="text-muted-foreground">Updated</dt>
-            <dd>{corgi.updatedAt}</dd>
-          </dl>
-        </CardContent>
-      </Card>
+      <div className="space-y-4">
+        <Card>
+          <CardHeader className="flex items-center gap-4">
+            <CorgiAvatar name={corgi.name} imageUrl={corgi.imageUrl} />
+            <CardTitle>{corgi.name}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
+              <dt className="text-muted-foreground">Name</dt>
+              <dd>{corgi.name}</dd>
+              <dt className="text-muted-foreground">Breed</dt>
+              <dd>{corgi.breed ?? '—'}</dd>
+              <dt className="text-muted-foreground">Date of birth</dt>
+              <dd>{corgi.birthDate ?? '—'}</dd>
+              <dt className="text-muted-foreground">Description</dt>
+              <dd>{corgi.description}</dd>
+              <dt className="text-muted-foreground">Created</dt>
+              <dd>{corgi.createdAt}</dd>
+              <dt className="text-muted-foreground">Updated</dt>
+              <dd>{corgi.updatedAt}</dd>
+            </dl>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Documents</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CorgiDocumentsTable documents={corgi.documents} />
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 

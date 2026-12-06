@@ -262,8 +262,8 @@ apply the text after the user pauses typing and return to the first page.
 ### Requirement: Corgi detail
 
 The corgi detail page SHALL show the corgi's name, breed, date of birth, description, and
-creation and update times, and SHALL show its image when it has one and a grey avatar fallback
-otherwise.
+creation and update times, SHALL show its image when it has one and a grey avatar fallback
+otherwise, and SHALL list the documents that enriched the corgi.
 
 #### Scenario: Profile fields
 
@@ -284,6 +284,18 @@ otherwise.
 
 - **WHEN** the user opens the detail page of a corgi that does not exist
 - **THEN** the page states that the corgi was not found
+
+#### Scenario: Documents of the corgi
+
+- **WHEN** the user opens the detail page of a corgi that two documents enriched
+- **THEN** a documents list shows both in the order the data source gives them, each with its
+  filename, title, kind, date and submission time, and an explicit empty marker for a title, kind
+  or date that is not set
+
+#### Scenario: Corgi without documents
+
+- **WHEN** the corgi has no documents
+- **THEN** the page states that there are no documents instead of showing an empty list
 
 ### Requirement: List state in the URL
 
@@ -331,33 +343,6 @@ controls.
 - **WHEN** the user opens the settings page
 - **THEN** a page headed "Settings" is shown with the text "Coming soon"
 
-### Requirement: Mock data source
-
-Until the backend endpoints are wired in, the console SHALL serve every list, detail and job
-creation request from in-browser data that it validates against the shared contract, SHALL keep
-jobs created in the session so later list and detail requests include them, and SHALL make no
-network request for that data.
-
-#### Scenario: Data without a backend
-
-- **WHEN** the console runs with no API server reachable
-- **THEN** the jobs and corgis lists and details still show sample data
-
-#### Scenario: Sample data follows the contract
-
-- **WHEN** sample data that does not match the shared contract is served
-- **THEN** the request fails and the page shows its failure message rather than the malformed data
-
-#### Scenario: Created job is kept
-
-- **WHEN** the user creates a job and then returns to the jobs list
-- **THEN** the new job is listed first with status processing and "0/N", and its detail shows every document awaiting processing with no attempts
-
-#### Scenario: Replaceable data source
-
-- **WHEN** the console is rendered with a different data source implementing the same interface
-- **THEN** every page reads from that source, with no change to the pages
-
 ### Requirement: Job creation
 
 The jobs page SHALL offer a "New job" control that opens a form with an optional name, optional
@@ -402,3 +387,49 @@ remove each file. Submitting it SHALL create the job and open its detail page.
 - **WHEN** the data source rejects the creation
 - **THEN** the form stays open with everything the user entered, and a generic failure message
   is shown that does not contain the rejection's message
+
+### Requirement: API data source
+
+The console SHALL read jobs and corgis from, and create jobs through, the REST API under
+`/api/v1`, SHALL validate every response it shows against the shared contract, and SHALL keep its
+pages unaware of where the data comes from.
+
+#### Scenario: Lists and details come from the API
+
+- **WHEN** the user opens the jobs list, a job, the corgis list or a corgi
+- **THEN** the console requests it from the API, passing the page, page size, status filter or
+  search text the page holds and omitting a filter or search that is not set, and shows what the
+  API returns
+
+#### Scenario: Job creation goes to the API
+
+- **WHEN** the user submits the New job form
+- **THEN** the console sends the files in order with the name, notes and per-file hints to the
+  API, and opens the detail page of the job the API created
+
+#### Scenario: Not found
+
+- **WHEN** the API answers a job or corgi read with not found
+- **THEN** the detail page states that the job or corgi was not found, not that loading failed
+
+#### Scenario: API error
+
+- **WHEN** the API answers with any other error status, or cannot be reached
+- **THEN** the page shows its generic failure message, which does not contain the API's error
+  text, and on the New job form everything the user entered is kept
+
+#### Scenario: Response outside the contract
+
+- **WHEN** the API returns a body that does not match the shared contract
+- **THEN** the request fails and the page shows its failure message rather than the malformed data
+
+#### Scenario: Leaving a page cancels its request
+
+- **WHEN** the user changes page, filter or search, or leaves the page, while a request is
+  outstanding
+- **THEN** that request is cancelled and its response is never shown
+
+#### Scenario: Replaceable data source
+
+- **WHEN** the console is rendered with a different data source implementing the same interface
+- **THEN** every page reads from that source, with no change to the pages

@@ -5,10 +5,10 @@ description: Use after a corgi-ai change has been implemented, verified, tested 
 
 # Learning from a finished change
 
-Every finding the loop produced is evidence that some instruction was missing, unclear or
-ignored. This skill turns that evidence into **proposed** edits to the skills under
-`.agents/skills/` and the agents under `.claude/agents/`. A human approves every edit before it
-is made, because a wrong rule in a skill is read as instruction by every agent afterwards.
+Most findings are caught and fixed by the verifier, tester and reviewer; that loop is the
+enforcement, not the skills. This skill turns only **recurring, uncovered** mistakes into
+proposed edits to `.agents/skills/` and `.claude/agents/`. The default outcome is no edit: every
+added line is read by every agent and dilutes the rules that matter. A human approves every edit.
 
 `corgi-learner` runs steps 1–4 and returns proposals; it cannot edit files. The session that
 dispatched it runs steps 5–6.
@@ -18,7 +18,9 @@ names, identifiers, behaviour or history, which live in the code, specs and `.ag
 
 ## 1. Collect the evidence
 
-From this change only:
+It runs when the human asks, or once three changes have been logged in `.agents/learnings.md`
+since its last run. Each change in between only appends its findings to the log as
+`logged only`. Gather, from the changes since the last run:
 
 - `corgi-architecture-verifier` `REIMPLEMENT` findings, and how many rounds it took to `MATCHES`.
 - `corgi-tester` `FAIL` findings and any test it had to write because the implementer didn't.
@@ -34,7 +36,7 @@ For each finding, ask which instruction would have prevented it, then classify i
 
 | Cause                                                  | Lesson goes to                                                  |
 | ------------------------------------------------------ | --------------------------------------------------------------- |
-| A rule exists and is clear, but the agent didn't follow it | The agent prompt: make the rule more prominent there; don't repeat the skill |
+| A rule exists and is clear, but the agent didn't follow it | Log only; the verifier enforces it. On a third occurrence propose a lint rule or check, not prose |
 | A rule exists but is ambiguous or buried               | That skill: rewrite the rule, don't add a second one            |
 | A rule is missing                                      | The skill that owns that area (see below)                       |
 | A skill or prompt is wrong or stale                    | Correct it in place                                             |
@@ -47,18 +49,17 @@ config, dependencies → `corgi-conventions`; endpoints → `corgi-api-route`; g
 
 ## 3. Decide what deserves a change
 
-Propose a skill or agent edit only when at least one holds:
+Propose an edit only when **both** hold, or when the human asked for it:
 
-- the same mistake appears **twice or more** — in this change, or here and in `.agents/learnings.md`;
-- it cost a full rework round (a `REIMPLEMENT`, a `FAIL` or a blocking review finding);
-- the human corrected it explicitly.
+- the same mistake appears in **two or more changes** (this one and `.agents/learnings.md`);
+- no existing rule covers it, or the rule that does is wrong.
 
-Propose a **new skill** only when the lesson is a repeatable procedure that recurs across
-changes and fits no existing skill's scope. Otherwise extend the owning skill: a new skill is
-another thing every agent has to know to load.
+Prefer enforcement over prose: a lint rule, a check script or a test beats a sentence. Every
+proposal that adds text also removes or shortens at least as much in the same file, so a skill
+never grows. At most three proposals per run.
 
-Never propose re-adding something listed as rejected in `.agents/learnings.md` unless there is new
-evidence, and say what the new evidence is.
+A **new skill** only for a recurring procedure no existing skill covers. Never re-propose
+something rejected in `.agents/learnings.md` without naming the new evidence.
 
 ## 4. Write each proposal
 
@@ -82,9 +83,8 @@ With:
 Why this prevents it: <one sentence>
 ````
 
-Keep proposals surgical: change the rule that failed, not the whole section. No new comment
-rules that contradict `corgi-conventions`, no rule that `corgi-architecture` would contradict.
-End with the list of one-off observations that go to the log without a skill change.
+Change the rule that failed, not the whole section, and contradict no other skill. End with the
+observations that go to the log only.
 
 ## 5. Human in the loop
 

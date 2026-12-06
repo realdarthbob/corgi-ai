@@ -4,7 +4,7 @@ Agentic AI for a Corgi Management System.
 
 Upload documents about your corgis — vet records, vaccination history, pedigree papers, feeding plans, training notes — and ask questions in plain language through a chat interface. An AI agent reads the documents, finds the relevant passages, and answers with references to where the information came from.
 
-> **Status:** early development. Submission of multi-document jobs and indexing work end to end: the API stores a job of up to five uploaded files with one indexing job per document, and the agent has Claude parse each file (PDF, scanned PDF, image, text or Markdown) into one structure, classifies it (Pembroke or Cardigan Welsh Corgi, or rejected), extracts the corgi's profile, chunks the Markdown with a recursive token splitter, embeds the chunks with Voyage AI and records the result in the API's pgvector database. Search, question answering and the chat UI are planned and not yet implemented; the web app is a console with the Jobs list, detail and New job form for multi-document jobs and the Corgis list and detail (reading mock data until an HTTP client is wired in) and placeholder chat and settings pages.
+> **Status:** early development. Submission of multi-document jobs and indexing work end to end: the API stores a job of up to five uploaded files with one indexing job per document, and the agent has Claude parse each file (PDF, scanned PDF, image, text or Markdown) into one structure, classifies it (Pembroke or Cardigan Welsh Corgi, or rejected), extracts the corgi's profile, chunks the Markdown with a recursive token splitter, embeds the chunks with Voyage AI and records the result in the API's pgvector database. Search, question answering and the chat UI are planned and not yet implemented; the web app is a console with the Jobs list, detail and New job form for multi-document jobs and the Corgis list and detail (reading and creating through the API, including the corgi photo the agent cuts from a document) and placeholder chat and settings pages.
 
 ## What it will do
 
@@ -64,6 +64,7 @@ The API needs PostgreSQL with the [pgvector](https://github.com/pgvector/pgvecto
 ```bash
 createdb corgi_api
 psql "postgres://corgi:corgi@localhost:5432/corgi_api" -f apps/api/migrations/V001_initial_schema.sql
+psql "postgres://corgi:corgi@localhost:5432/corgi_api" -f apps/api/migrations/V002_add_corgi_image_path.sql
 ```
 
 When a new migration lands, apply only that file. A database created before `V001` existed, or from an earlier version of `V001_initial_schema.sql` (it was edited in place when jobs became batches of documents), has a different schema history: drop and recreate it, then apply `V001_initial_schema.sql`.
@@ -78,7 +79,7 @@ cp apps/agent/.env.example apps/agent/.env   # then set ANTHROPIC_API_KEY and VO
 npm run dev
 ```
 
-This starts the API on `http://localhost:3000`, the agent on `http://localhost:2024` and the web app on `http://localhost:5173`. In development the web app proxies `/api` requests to the API and `/agent` requests to the agent. Use `npm start` to run only the API.
+This starts the API on `http://localhost:3000`, the agent on `http://localhost:2024` and the web app on `http://localhost:5173`. In development the web app proxies `/api` requests to the API and `/agent` requests to the agent. Use `npm start` to run only the API. The web app shows data only while the API is running; with the API down its pages show a failure message.
 
 The agent needs `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and `DATABASE_URL` to start. Without them, the agent exits with an error and the API and web app keep running.
 
@@ -93,6 +94,7 @@ Each app reads its own `.env` file. The `.env` files are gitignored; the committ
 | `apps/api/.env`   | `DATABASE_URL`              | (required)              | `postgres://` URL of the API's `corgi_api` database, with every migration applied                            |
 | `apps/api/.env`   | `JOB_LEASE_SECONDS`         | `900`                   | How long a claimed indexing job stays locked before it can be claimed again                                  |
 | `apps/api/.env`   | `JOB_MAX_ATTEMPTS`          | `3`                     | How many times an indexing job is attempted before a failed one is no longer retried                         |
+| `apps/api/.env`   | `IMAGE_STORAGE_DIR`         | `data/images`           | Directory where corgi photos are stored, relative to the API's working directory; created when first needed  |
 | `apps/web/.env`   | `WEB_PORT`                  | `5173`                  | Port for the web dev and preview servers                                                                     |
 | `apps/web/.env`   | `API_URL`                   | `http://localhost:3000` | Where the web dev server sends `/api` requests; must match the API `PORT`                                    |
 | `apps/web/.env`   | `AGENT_URL`                 | `http://localhost:2024` | Where the web dev server sends `/agent` requests; must match the agent `PORT`                                |
@@ -125,8 +127,8 @@ The image contains the API only. There is no agent image yet.
 
 ```bash
 docker build -f infrastructure/Dockerfile -t corgi-ai .
-docker run -p 3000:3000 corgi-ai
-# or on another port: docker run -e PORT=8080 -p 8080:8080 corgi-ai
+docker run -p 3000:3000 -v corgi-images:/data/images corgi-ai
+# or on another port: docker run -e PORT=8080 -p 8080:8080 -v corgi-images:/data/images corgi-ai
 ```
 
 ## Project structure
@@ -183,7 +185,9 @@ This bumps the version, creates a `vX.Y.Z` tag and pushes it; the release workfl
 | GET    | `/api/v1/indexing-jobs/:id`            | Indexing job state and, once finished, its outcome, corgi id and reason                                 |
 | POST   | `/api/v1/indexing-jobs/:id/claim`      | Claim an indexing job for processing; returns it with the document text, or `409` if not claimable      |
 | POST   | `/api/v1/indexing-jobs/:id/result`     | Record the indexing job's terminal result (accepted, rejected or failed) in one transaction; idempotent |
-| GET    | `/api/v1/corgis`                       | List the corgis the indexed documents describe                                                          |
+| GET    | `/api/v1/corgis`                       | List corgis newest first (`page`, `pageSize` 1–100, default 20; `q` searches name, description)         |
+| GET    | `/api/v1/corgis/:id`                   | The corgi's profile, its photo path (`imageUrl`) and the accepted documents that describe it            |
+| GET    | `/api/v1/corgis/:id/image`             | The corgi's photo as `image/jpeg` (`cache-control: no-cache`), or `404` if it has none                  |
 
 ### Submit, then process
 

@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMBEDDING_DIMENSIONS,
+  MAX_FILE_BYTES,
   apiErrorResponseSchema,
   claimedIndexingJobSchema,
-  corgiListResponseSchema,
+  corgiPageResponseSchema,
   jobDetailSchema,
   jobSubmissionResponseSchema,
   indexingJobSchema,
@@ -59,9 +60,9 @@ const accepted = (
 });
 
 const listCorgis = async (ctx: Awaited<ReturnType<typeof setup>>) =>
-  corgiListResponseSchema.parse(
+  corgiPageResponseSchema.parse(
     (await ctx.app.inject({ method: 'GET', url: '/api/v1/corgis' })).json()
-  );
+  ).items;
 
 test('GET /jobs/:id reports an unfinished job without an outcome', async (t) => {
   const ctx = await setup(t);
@@ -569,8 +570,40 @@ test('a different name creates a new corgi and leaves existing ones unchanged', 
     await ctx.post(`/api/v1/indexing-jobs/${indexingJobId}/result`, accepted(name));
   }
   const rows = await listCorgis(ctx);
-  assert.deepEqual(
-    rows.map((r) => r.name),
-    ['Biscuit', 'Waffles']
-  );
+  assert.deepEqual(rows.map((r) => r.name).sort(), ['Biscuit', 'Waffles']);
+});
+
+test('a photo with a non-JPEG type, non-base64 or empty data or data over the size limit is a 400 and writes nothing', async (t) => {
+  const ctx = await setup(t);
+  const { indexingJobId } = await ctx.submit();
+  await ctx.claim(indexingJobId);
+  const oversize = Buffer.alloc(MAX_FILE_BYTES + 1).toString('base64');
+  const photos = [
+    { mimeType: 'image/png', contentBase64: 'aGk=' },
+    { mimeType: 'image/jpeg', contentBase64: 'not base64!' },
+    { mimeType: 'image/jpeg', contentBase64: '' },
+    { mimeType: 'image/jpeg', contentBase64: oversize }
+  ];
+  for (const photo of photos) {
+    const res = await ctx.post(`/api/v1/indexing-jobs/${indexingJobId}/result`, {
+      ...accepted(),
+      photo
+    });
+    assert.equal(res.statusCode, 400);
+  }
+  assert.deepEqual(await listCorgis(ctx), []);
+});
+
+test('a rejected or failed result with a photo stores no photo and no corgi', async (t) => {
+  const ctx = await setup(t);
+  const photo = { mimeType: 'image/jpeg', contentBase64: 'aGk=' };
+  for (const result of [
+    { kind: 'rejected', reason: 'Not a corgi', photo },
+    { kind: 'failed', reason: 'Voyage down', photo }
+  ]) {
+    const { indexingJobId } = await ctx.submit();
+    await ctx.claim(indexingJobId);
+    await ctx.post(`/api/v1/indexing-jobs/${indexingJobId}/result`, result);
+  }
+  assert.deepEqual(await listCorgis(ctx), []);
 });

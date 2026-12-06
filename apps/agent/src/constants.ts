@@ -10,6 +10,11 @@ export const CHUNK_OVERLAP_TOKENS = 64;
 
 export const PARSE_MAX_OUTPUT_TOKENS = 16000;
 
+export const IMAGE_TYPES = new Set<string>(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+export const PHOTO_RENDER_SCALE = 2;
+export const PHOTO_JPEG_QUALITY = 85;
+
 // LangGraph's `messages` stream mode skips any model call carrying this tag.
 export const NOSTREAM_TAG = 'langsmith:nostream';
 

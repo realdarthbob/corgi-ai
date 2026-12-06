@@ -13,9 +13,15 @@ import {
   type IndexingJobResult,
   type ParsedDocument
 } from '@corgi-ai/shared';
-import { MODEL_INPUT_CHARS, NOSTREAM_TAG, PARSE_MAX_OUTPUT_TOKENS } from '@/constants.ts';
+import {
+  IMAGE_TYPES,
+  MODEL_INPUT_CHARS,
+  NOSTREAM_TAG,
+  PARSE_MAX_OUTPUT_TOKENS
+} from '@/constants.ts';
 import { CLASSIFIER_PROMPT, EXTRACTOR_PROMPT, PARSE_PROMPT } from '@/prompts/indexing.ts';
 import { chunkMarkdown } from '@/indexing/chunk.ts';
+import { PhotoCrops, type PhotoLocation } from '@/indexing/photo.ts';
 import type { Embedder } from '@/indexing/embedder.ts';
 import type { CorgiStore, StoreFailure } from '@/indexing/store.ts';
 import { countTokens } from '@/indexing/tokens.ts';
@@ -59,7 +65,6 @@ class PipelineFailure extends Error {
   }
 }
 
-const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const TEXT_TYPES = new Set(['text/plain', 'text/markdown']);
 
 const parseOutputSchema = z.object({
@@ -67,13 +72,19 @@ const parseOutputSchema = z.object({
   markdown: z.string(),
   title: parsedDocumentSchema.shape.title,
   documentKind: documentKindSchema,
-  documentDate: parsedDocumentSchema.shape.documentDate
+  documentDate: parsedDocumentSchema.shape.documentDate,
+  photo: z
+    .object({
+      page: z.number().int(),
+      box: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() })
+    })
+    .nullish()
 });
 
 // PDFs and images go as LangChain standard blocks, which ChatAnthropic converts to its own
 // document and image sources. Anthropic takes base64 documents only for PDF, so text is decoded.
 function fileContent(job: ClaimedIndexingJob): HumanMessage['content'] {
-  const mimeType = job.mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  const mimeType = PhotoCrops.baseMimeType(job);
   if (mimeType === 'application/pdf') {
     return [{ type: 'file', mimeType, data: job.contentBase64 }];
   }
@@ -142,7 +153,7 @@ async function structured<T>(
 async function parseDocument(
   model: BaseChatModel,
   job: ClaimedIndexingJob
-): Promise<ParsedDocument | undefined> {
+): Promise<{ parsed: ParsedDocument; photo: PhotoLocation | null | undefined } | undefined> {
   const output = await structured(
     model,
     parseOutputSchema,
@@ -154,7 +165,7 @@ async function parseDocument(
   if (!output.readable || output.markdown.trim().length === 0) return undefined;
   const parsed = parsedDocumentSchema.safeParse(output);
   if (!parsed.success) throw new PipelineFailure(REASON.PARSE);
-  return parsed.data;
+  return { parsed: parsed.data, photo: output.photo };
 }
 
 async function buildResult(
@@ -162,8 +173,9 @@ async function buildResult(
   embedder: Embedder,
   job: ClaimedIndexingJob
 ): Promise<IndexingJobResult> {
-  const parsed = await parseDocument(model, job);
-  if (parsed === undefined) return { kind: 'rejected', reason: REASON.NO_CONTENT };
+  const parse = await parseDocument(model, job);
+  if (parse === undefined) return { kind: 'rejected', reason: REASON.NO_CONTENT };
+  const { parsed } = parse;
 
   const text = withNotes(job, parsed.markdown);
   const input = text.slice(0, MODEL_INPUT_CHARS);
@@ -193,6 +205,8 @@ async function buildResult(
   );
   const corgi = { ...extracted, breed: extracted.breed ?? verdict.breed ?? null };
 
+  const photo = parse.photo ? await PhotoCrops.cut(job, parse.photo) : null;
+
   const texts = await chunkMarkdown(text);
   if (texts.length === 0) throw new PipelineFailure(REASON.NO_CHUNKS);
   let vectors: number[][];
@@ -207,6 +221,7 @@ async function buildResult(
     kind: 'accepted',
     corgi,
     parsed,
+    ...(photo !== null && { photo }),
     chunks: texts.map((content, chunkIndex) => ({
       chunkIndex,
       content,

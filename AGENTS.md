@@ -14,8 +14,9 @@ Status: **early**. Built: the Fastify API (jobs (batches of up to five documents
 indexing jobs, corgis, pgvector chunks), the LangGraph agent with an intent router, an indexing
 subgraph that stores a whole job named in the conversation and a background poller, the web
 console shell (sidebar, header, chat and settings placeholders) with the Jobs list, detail and
-New job form for multi-document jobs and the Corgis list and detail (all console data is mocked
-until an HTTP client is wired in), the API Docker image and CI/CD. **Not built:** retrieval/search, the chat UI,
+New job form for multi-document jobs and the Corgis list and detail (the console reads and
+creates through the API), the corgi photo the agent cuts from a document and the API stores and
+serves, the API Docker image and CI/CD. **Not built:** retrieval/search, the chat UI,
 the agent's Postgres thread persistence and the dev Docker Compose stack (the last two are
 specified in `openspec/specs/`). Don't assume they exist.
 
@@ -70,11 +71,11 @@ again until it returns `MATCHES` / `PASS`; only then does `corgi-reviewer` revie
 reviewer and learner cannot edit files, and the tester edits only test files, so every finding
 is seen rather than silently fixed.
 
-**Self-correction needs a human.** After review, `corgi-learner` gets every finding from the
-change and proposes edits to the skills and agents (or a new skill for a recurring pattern), per
-`corgi-self-correction`. Each proposal is put to the human; only approved ones are applied, and
-every outcome, including rejections, is recorded in `.agents/learnings.md`. No agent edits a
-skill or agent prompt on its own judgement.
+**Self-correction needs a human.** After review, every finding is logged in
+`.agents/learnings.md`. Every few changes (or on request) `corgi-learner` proposes edits only for
+mistakes that recur and that no rule covers, per `corgi-self-correction`; no edit is the default.
+Each proposal is put to the human, and only approved ones are applied. No agent edits a skill or
+agent prompt on its own judgement.
 
 ## Commands
 
@@ -101,9 +102,10 @@ with `npm install <pkg> -w @corgi-ai/<name>`, never to the root.
   `corgi-conventions`. Any other reason that must be recorded goes in the report or the change's
   `design.md`.
 - **The architecture in `corgi-architecture` holds.** In short: apps never import each other;
-  the API is routes → services → DAO and only DAOs touch the database; logic is class-based;
-  the database is designed first in pure-SQL migrations named `V<NNN>_<description>.sql`,
-  applied by hand, with hand-written row schemas and no ORM; graph factories read no env.
+  the API is routes → services → DAO, only DAOs touch the database and only `storage/` touches
+  the filesystem; logic is class-based; the database is designed first in pure-SQL migrations
+  named `V<NNN>_<description>.sql`, applied by hand, with hand-written row schemas and no ORM;
+  graph factories read no env.
 - **Tests cover business logic only:** API routes, services and DAOs; agent graph nodes and
   graph integration. Never constants. The suite runs with no credentials, no database server
   and no network.

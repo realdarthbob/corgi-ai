@@ -180,6 +180,12 @@ sent as a `text` block; any other type fails the job. The model answers a `parse
 a fixed "no readable content" reason; an invalid answer records it **failed**. Classify and extract
 then read the parsed Markdown, not the file, and the accepted result carries `parsed`.
 
+The parse answer also locates the dog's photo: a 1-based page and a box as fractions of that page,
+or null. The model decides what the photo is; code only crops it, after extraction succeeds and
+through a stateless helper (`pdfjs-dist` renders the PDF page, `@napi-rs/canvas` decodes images
+and encodes the JPEG). An unusable location or a crop failure means no photo, never a failed job.
+Give `loadImage` only a `Buffer`: a string is treated as a path or URL and may be fetched.
+
 Parse is a **third model call** per document (parse, classify, extract), and the model answers it with
 the whole document as Markdown, so its output budget is the longest indexable document:
 `PARSE_MAX_OUTPUT_TOKENS` (16000) in `constants.ts`, which `runtime.ts` passes as the model's

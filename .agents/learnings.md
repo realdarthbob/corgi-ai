@@ -7,6 +7,47 @@ this to spot recurring patterns and to avoid re-proposing a rejected change; the
 Each entry records: date, change, finding (who caught it, where), root cause, and the outcome:
 `applied P<n> to <file>`, `rejected: <reason>` or `logged only`.
 
+## 2026-12-06 — connect-console-to-api
+
+- **Duplicated constant and logic.** Verifier and reviewer: `IMAGE_TYPES` and MIME normalisation
+  copied between agent files. Recurs (multi-document-jobs). Outcome: applied P1 ("Define it
+  once") to `.agents/skills/corgi-conventions/SKILL.md`.
+- **Guards for impossible cases.** Verifier: `Number.isInteger` after Zod (agent); `if (!row)
+  throw` after a plain SELECT (api). Root cause: the RETURNING exception read as a general
+  licence. Outcome: applied P2 to `.agents/skills/corgi-conventions/SKILL.md`.
+- **HTTP helper built as an instance holding `fetch`.** Verifier (web). Outcome: rejected P3
+  (static helpers take outside-world deps as arguments): it would complicate implementation.
+- **Photo size limit bounded base64 length, not bytes; empty photo accepted.** Tester FAIL and
+  reviewer; the flaw was in design D1 and its check script, amended mid-apply on the human's
+  choice to match the spec. Outcome: rejected P4 (planner checks limits on the named quantity
+  and their boundaries).
+- **Slow apply.** Human questioned a ~24 min API implementer run: every task re-ran the full
+  suite while three agents shared the machine. Outcome: applied P5 to `openspec/config.yaml`
+  (full gate once per task group).
+- **Response field from request input.** Reviewer: detail `imageUrl` from the request id broke
+  the contract for a differently-cased UUID. Outcome: fixed in code; rejected P6 (rule in
+  `corgi-api-route`).
+- **Docs sweep missed `corgi-api-route` for the new `storage/` tier.** Reviewer (coordinator's
+  task 2.8). Recurs. Outcome: fixed; rejected P7 (planner names every skill describing the area).
+- **Skill Markdown badly wrapped.** Reviewer: Prettier ignores `.agents`/`.claude`. Outcome:
+  fixed by hand; rejected P8 (formatting rule, correction to `corgi-self-correction`).
+- **Undeclared `zod` import in web.** Reviewer. Already covered by `corgi-conventions`
+  dependency rule. Outcome: fixed; logged only.
+- **Loose exported helper instead of a static.** Verifier (review-fix round). Already covered by
+  `corgi-architecture` › Class first; second occurrence. Outcome: fixed; logged only.
+- **Non-critical fixture comment.** Verifier. Covered by `corgi-conventions` › Comments.
+  Outcome: fixed; logged only.
+- **One-offs.** Reviewer: create accepted any 2xx (D11 says 201); crop rounded offset and size
+  separately (1px overrun). Outcome: fixed; logged only.
+- **Unplanned `allowStaticOnly` in `apps/agent/eslint.config.ts`.** Third occurrence. Outcome:
+  logged only; follow-up is a code change moving it into `packages/config/eslint.base.ts`.
+- **Learner bloating skills.** Human: per-change proposals were mostly rejected (5 of 8 here)
+  and covered rules kept being broken anyway. Outcome: on the human's request, narrowed
+  `corgi-self-correction`, `corgi-learner.md`, `openspec/config.yaml` and `AGENTS.md`: log every
+  finding each change; learner runs on request or every three logged changes; proposes only
+  recurring, uncovered mistakes, at most three, each with an equal cut; prefers lint or checks.
+  This entry is the first logged change since that run.
+
 ## 2026-12-06 — multi-document-jobs
 
 - **Planner decided forks silently.** Human corrected the first plan three times: `JobBatch*`

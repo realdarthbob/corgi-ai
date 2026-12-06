@@ -23,7 +23,11 @@ export default defineConfig(
         {
           patterns: [
             { group: ['@/dao/*', '**/dao/*'], message: 'Routes call services, not DAOs.' },
-            { group: ['@/db/*', '**/db/*'], message: 'Routes must not touch the database layer.' }
+            { group: ['@/db/*', '**/db/*'], message: 'Routes must not touch the database layer.' },
+            {
+              group: ['@/storage/*', '**/storage/*'],
+              message: 'Routes must not touch the filesystem layer.'
+            }
           ]
         }
       ]
@@ -47,10 +51,12 @@ export default defineConfig(
                 '@/services/*',
                 '@/dao/*',
                 '@/db/*',
+                '@/storage/*',
                 '**/routes/*',
                 '**/services/*',
                 '**/dao/*',
-                '**/db/*'
+                '**/db/*',
+                '**/storage/*'
               ],
               message: 'Utils import no other layer.'
             }

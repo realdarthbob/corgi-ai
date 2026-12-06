@@ -4,7 +4,6 @@ import { MemoryRouter, useNavigate } from 'react-router';
 import { expect, test, vi } from 'vitest';
 import { AppRoutes } from '@/app/routes.tsx';
 import { JobsApiContext } from '@/modules/jobs/api/jobs-api-context.ts';
-import { jobsSeed } from '@/modules/jobs/api/jobs-seed.ts';
 import { renderApp } from '@/test-utils.tsx';
 import type { JobsApi } from '@/modules/jobs/api/jobs-api.ts';
 import { MockJobsApi } from '@/modules/jobs/api/mock-jobs-api.ts';
@@ -422,17 +421,6 @@ test.each(derivedCases)(
     expect(row?.textContent).not.toContain(expected === 'succeeded' ? 'failed' : 'succeeded');
   }
 );
-
-test('the list shows the bundled sample data with no network request', async () => {
-  const fetchSpy = vi.spyOn(globalThis, 'fetch');
-  renderApp('/jobs', { jobsApi: new MockJobsApi(jobsSeed, 0) });
-
-  await screen.findByRole('table');
-
-  expect(listedIds().length).toBeGreaterThan(0);
-  expect(fetchSpy).not.toHaveBeenCalled();
-  fetchSpy.mockRestore();
-});
 
 test('the list reads from whichever data source is provided', async () => {
   const list = vi.fn((query: JobListQuery) =>

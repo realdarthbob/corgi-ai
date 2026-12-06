@@ -1,4 +1,9 @@
-import type { CorgiDetail, JobDetail } from '@corgi-ai/shared';
+import {
+  CorgiImages,
+  type CorgiDetail,
+  type CorgiDocument,
+  type JobDetail
+} from '@corgi-ai/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { MockCorgisApi } from '@/modules/corgis/api/mock-corgis-api.ts';
@@ -61,11 +66,11 @@ test('shows empty markers for an unset breed and date of birth', async () => {
 
 test('shows the image with the corgi name as its accessible text', async () => {
   stubImageLoading();
-  await openCorgi(makeCorgi({ name: 'Waffles', imageUrl: 'https://images.example.com/w.jpg' }));
+  await openCorgi(makeCorgi({ name: 'Waffles', imageUrl: CorgiImages.path('corgi-1') }));
 
   const image = await screen.findByRole('img', { name: 'Waffles' });
 
-  expect(image.getAttribute('src')).toBe('https://images.example.com/w.jpg');
+  expect(image.getAttribute('src')).toBe(CorgiImages.path('corgi-1'));
 });
 
 test('shows a grey fallback and no image when there is no image URL', async () => {
@@ -87,12 +92,72 @@ test('shows a grey fallback and no image when the image fails to load', async ()
       }
     }
   );
-  await openCorgi(makeCorgi({ name: 'Waffles', imageUrl: 'https://images.example.com/w.jpg' }));
+  await openCorgi(makeCorgi({ name: 'Waffles', imageUrl: CorgiImages.path('corgi-1') }));
 
   await waitFor(() => {
     expect(document.querySelector('[data-slot="avatar-fallback"]')).not.toBeNull();
   });
   expect(screen.queryByRole('img')).toBeNull();
+});
+
+function rowCells(index: number) {
+  const row = screen.getAllByRole('row')[index];
+  if (!row) throw new Error(`no row ${String(index)}`);
+  return within(row)
+    .getAllByRole('cell')
+    .map((cell) => cell.textContent);
+}
+
+function makeDocument(overrides: Partial<CorgiDocument> = {}): CorgiDocument {
+  return {
+    documentId: 'doc-1',
+    filename: 'record.pdf',
+    mimeType: 'application/pdf',
+    title: null,
+    documentKind: null,
+    documentDate: null,
+    submittedAt: '2026-11-01T09:59:00Z',
+    ...overrides
+  };
+}
+
+test('lists the documents in the order given with their details', async () => {
+  await openCorgi(
+    makeCorgi({
+      documents: [
+        makeDocument({
+          documentId: 'doc-b',
+          filename: 'vet-report.pdf',
+          title: 'Annual check-up',
+          documentKind: 'vet_record',
+          documentDate: '2026-10-15'
+        }),
+        makeDocument({ documentId: 'doc-a', filename: 'pedigree.pdf' })
+      ]
+    })
+  );
+
+  expect(rowCells(1)).toEqual([
+    'vet-report.pdf',
+    'Annual check-up',
+    'vet_record',
+    '2026-10-15',
+    '2026-11-01T09:59:00Z'
+  ]);
+  expect(rowCells(2)[0]).toBe('pedigree.pdf');
+});
+
+test('shows empty markers for a document without title, kind or date', async () => {
+  await openCorgi(makeCorgi({ documents: [makeDocument()] }));
+
+  expect(rowCells(1).slice(1, 4)).toEqual(['—', '—', '—']);
+});
+
+test('states that there are no documents', async () => {
+  await openCorgi(makeCorgi({ documents: [] }));
+
+  expect(screen.getByText('No documents.')).toBeTruthy();
+  expect(screen.queryByRole('table')).toBeNull();
 });
 
 test('shows a loading state until the corgi resolves', () => {

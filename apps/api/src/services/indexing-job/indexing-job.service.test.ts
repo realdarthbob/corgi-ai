@@ -7,6 +7,7 @@ import type { IndexingJobDao, IndexingJobTerminalState } from '@/dao/indexing-jo
 import type { JobDao } from '@/dao/job.dao.ts';
 import type { TransactionRunner } from '@/dao/transaction-runner.ts';
 import { fake } from '@/fake.ts';
+import type { ImageStore } from '@/storage/image-store.ts';
 import { createIndexingJobService } from '@/services/indexing-job/indexing-job.service.ts';
 
 const job = (overrides: Partial<IndexingJob> = {}): IndexingJob => ({
@@ -24,7 +25,10 @@ const job = (overrides: Partial<IndexingJob> = {}): IndexingJob => ({
 
 const txCorgis = fake<CorgiDao>({});
 
-function setup(locked: IndexingJob | null) {
+function setup(
+  locked: IndexingJob | null,
+  extras: { images?: ImageStore; corgiDao?: CorgiDao; events?: string[] } = {}
+) {
   const writes: string[] = [];
   const finished: IndexingJobTerminalState[] = [];
   const jobs = fake<IndexingJobDao>({
@@ -51,7 +55,16 @@ function setup(locked: IndexingJob | null) {
     }
   };
   const transactions: TransactionRunner = {
-    run: (fn) => fn({ indexingJobs: jobs, documents, corgis: txCorgis, jobs: fake<JobDao>({}) })
+    run: async (fn) => {
+      const result = await fn({
+        indexingJobs: jobs,
+        documents,
+        corgis: extras.corgiDao ?? txCorgis,
+        jobs: fake<JobDao>({})
+      });
+      extras.events?.push('commit');
+      return result;
+    }
   };
   const service = createIndexingJobService({
     transactions,
@@ -59,6 +72,7 @@ function setup(locked: IndexingJob | null) {
     documents: fake<DocumentDao>({}),
     jobs: fake<JobDao>({}),
     corgis,
+    images: extras.images ?? fake<ImageStore>({}),
     leaseSeconds: 900,
     maxAttempts: 3
   });
@@ -152,6 +166,7 @@ test('the corgi is upserted through the transaction-bound corgi DAO', async () =
     documents: fake<DocumentDao>({}),
     jobs: fake<JobDao>({}),
     corgis,
+    images: fake<ImageStore>({}),
     leaseSeconds: 900,
     maxAttempts: 3
   });
@@ -160,6 +175,85 @@ test('the corgi is upserted through the transaction-bound corgi DAO', async () =
 
   assert.deepEqual(seen, [txCorgis]);
   assert.equal(seen[0], txCorgis);
+});
+
+const withPhoto: IndexingJobResult = {
+  ...accepted,
+  photo: { mimeType: 'image/jpeg', contentBase64: 'AAAA' }
+};
+
+function photoFakes(events: string[], previous: string | null) {
+  const images = fake<ImageStore>({
+    save: (corgiId, documentId) => {
+      events.push(`save ${corgiId}/${documentId}`);
+      return Promise.resolve(`${corgiId}/${documentId}.jpg`);
+    },
+    remove: (path) => {
+      events.push(`remove ${path}`);
+      return Promise.resolve();
+    }
+  });
+  const corgiDao = fake<CorgiDao>({
+    replaceImagePath: (corgiId, path) => {
+      events.push(`replace ${corgiId} ${path}`);
+      return Promise.resolve(previous);
+    }
+  });
+  return { images, corgiDao, events };
+}
+
+test('recordResult saves the photo and points the corgi at it', async () => {
+  const events: string[] = [];
+  const { service } = setup(job(), photoFakes(events, null));
+
+  await service.recordResult('job-1', withPhoto);
+
+  assert.deepEqual(events, ['save corgi-1/doc-1', 'replace corgi-1 corgi-1/doc-1.jpg', 'commit']);
+});
+
+test('recordResult removes the previous photo only after commit', async () => {
+  const events: string[] = [];
+  const { service } = setup(job(), photoFakes(events, 'corgi-1/old-doc.jpg'));
+
+  await service.recordResult('job-1', withPhoto);
+
+  assert.deepEqual(events.slice(-2), ['commit', 'remove corgi-1/old-doc.jpg']);
+});
+
+test('recordResult keeps the photo when the result has none', async () => {
+  const events: string[] = [];
+  const { service } = setup(job(), photoFakes(events, 'corgi-1/old-doc.jpg'));
+
+  await service.recordResult('job-1', accepted);
+
+  assert.deepEqual(events, ['commit']);
+});
+
+test('recordResult writes no photo for an already recorded job', async () => {
+  const events: string[] = [];
+  const { service } = setup(
+    job({ status: 'succeeded', outcome: 'accepted' }),
+    photoFakes(events, null)
+  );
+
+  await service.recordResult('job-1', withPhoto);
+
+  assert.deepEqual(events, ['commit']);
+});
+
+test('recordResult rolls back when the photo cannot be saved', async () => {
+  const events: string[] = [];
+  const fakes = photoFakes(events, 'corgi-1/old-doc.jpg');
+  const images = fake<ImageStore>({
+    save: () => Promise.reject(new Error('disk full')),
+    remove: () => Promise.resolve()
+  });
+  const { service, finished } = setup(job(), { ...fakes, images });
+
+  await assert.rejects(service.recordResult('job-1', withPhoto), /disk full/);
+
+  assert.deepEqual(events, []);
+  assert.deepEqual(finished, []);
 });
 
 function claimService(notes: { jobNotes: string | null; hint: string | null }) {
@@ -178,6 +272,7 @@ function claimService(notes: { jobNotes: string | null; hint: string | null }) {
     }),
     jobs: fake<JobDao>({ notesForIndexingJob: () => Promise.resolve(notes) }),
     corgis: { upsertProfile: () => Promise.reject(new Error('unused')) },
+    images: fake<ImageStore>({}),
     leaseSeconds: 900,
     maxAttempts: 3
   });

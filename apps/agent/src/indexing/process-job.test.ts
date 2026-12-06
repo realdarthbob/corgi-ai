@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import type { BaseMessage } from '@langchain/core/messages';
 import { PARSE_MAX_OUTPUT_TOKENS } from '@/constants.ts';
 import { createHttpCorgiStore } from '@/indexing/store.ts';
@@ -10,6 +11,7 @@ import {
   fakeStore,
   FakeStructuredModel,
   indexingJob,
+  onePagePdf,
   structuredAnswers
 } from '@/indexing/testing.ts';
 
@@ -429,4 +431,171 @@ test('a result write the store never answers completes the run as not stored', a
   assert.equal(processed.result.outcome, undefined);
   assert.equal(processed.result.reason, 'The result could not be stored.');
   assert.equal(processed.profileName, undefined);
+});
+
+const redTopLeftPng = (): Buffer => {
+  const canvas = createCanvas(100, 100);
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, 100, 100);
+  context.fillStyle = '#f00';
+  context.fillRect(0, 0, 50, 50);
+  return canvas.toBuffer('image/png');
+};
+
+const photoJob = (mimeType: string, content: Buffer, filename: string) =>
+  fakeStore({
+    claim: {
+      ok: true,
+      value: claimedJob({ filename, mimeType, contentBase64: content.toString('base64') })
+    }
+  });
+const pdfPhotoJob = () => photoJob('application/pdf', onePagePdf(), 'biscuit.pdf');
+const pngPhotoJob = () => photoJob('image/png', redTopLeftPng(), 'biscuit.png');
+
+const photoLocation = (page: number, box: { x: number; y: number; w: number; h: number }) => ({
+  page,
+  box
+});
+const topLeftQuarter = { x: 0, y: 0, w: 0.5, h: 0.5 };
+
+const decodePhoto = async (photo: { contentBase64: string } | undefined) => {
+  assert.ok(photo);
+  const image = await loadImage(Buffer.from(photo.contentBase64, 'base64'));
+  const canvas = createCanvas(image.width, image.height);
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0);
+  return { width: image.width, height: image.height, pixel: context.getImageData(5, 5, 1, 1).data };
+};
+
+const acceptedPhoto = (store: ReturnType<typeof fakeStore>) => {
+  const recorded = store.recorded[0]?.result;
+  assert.ok(recorded?.kind === 'accepted');
+  return recorded.photo;
+};
+
+test('an accepted PDF carries the photo cut from the page the model names', async () => {
+  const model = answers(
+    parsedOutput({ photo: photoLocation(1, topLeftQuarter) }),
+    verdict(),
+    profile()
+  );
+  const { store } = await run(model, pdfPhotoJob());
+  const photo = await decodePhoto(acceptedPhoto(store));
+  assert.deepEqual([photo.width, photo.height], [200, 200]);
+  assert.ok((photo.pixel[2] ?? 0) > 200 && (photo.pixel[0] ?? 255) < 60);
+});
+
+test('an accepted image carries the photo cut from the box the model gives', async () => {
+  const model = answers(
+    parsedOutput({ photo: photoLocation(1, topLeftQuarter) }),
+    verdict(),
+    profile()
+  );
+  const { store } = await run(model, pngPhotoJob());
+  const photo = await decodePhoto(acceptedPhoto(store));
+  assert.deepEqual([photo.width, photo.height], [50, 50]);
+  assert.ok((photo.pixel[0] ?? 0) > 200 && (photo.pixel[2] ?? 255) < 60);
+});
+
+test('a box outside the page leaves the result without a photo', async () => {
+  const outside = photoLocation(1, { x: 0.8, y: 0, w: 0.5, h: 0.5 });
+  const { processed, store } = await run(
+    answers(parsedOutput({ photo: outside }), verdict(), profile()),
+    pdfPhotoJob()
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.equal(acceptedPhoto(store), undefined);
+});
+
+test('a page the document does not have leaves the result without a photo', async () => {
+  const { processed, store } = await run(
+    answers(parsedOutput({ photo: photoLocation(2, topLeftQuarter) }), verdict(), profile()),
+    pdfPhotoJob()
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.equal(acceptedPhoto(store), undefined);
+});
+
+test('a text document carries no photo', async () => {
+  const { store } = await run(
+    answers(parsedOutput({ photo: photoLocation(1, topLeftQuarter) }), verdict(), profile())
+  );
+  assert.equal(acceptedPhoto(store), undefined);
+});
+
+test('a rejected document is not cropped', async () => {
+  const { store } = await run(
+    answers(
+      parsedOutput({ photo: photoLocation(1, topLeftQuarter) }),
+      verdict({ isCorgi: false }),
+      profile()
+    ),
+    pngPhotoJob()
+  );
+  assert.equal(store.recorded[0]?.result.kind, 'rejected');
+});
+
+test('an undecodable image is accepted without a photo', async () => {
+  const { processed, store } = await run(
+    answers(parsedOutput({ photo: photoLocation(1, topLeftQuarter) }), verdict(), profile()),
+    photoJob('image/png', Buffer.from('not an image'), 'biscuit.png')
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.equal(acceptedPhoto(store), undefined);
+});
+
+test('a document the model finds no photo in is accepted without one', async () => {
+  const { processed, store } = await run(
+    answers(parsedOutput({ photo: null }), verdict(), profile()),
+    pngPhotoJob()
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.equal(acceptedPhoto(store), undefined);
+});
+
+test('an empty box leaves the result without a photo', async () => {
+  const empty = photoLocation(1, { x: 0.2, y: 0.2, w: 0, h: 0.3 });
+  const { processed, store } = await run(
+    answers(parsedOutput({ photo: empty }), verdict(), profile()),
+    pngPhotoJob()
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.equal(acceptedPhoto(store), undefined);
+});
+
+test('a box whose rounded edges meet the image edge stays inside the image', async () => {
+  const edge = photoLocation(1, { x: 0.105, y: 0, w: 0.895, h: 0.5 });
+  const { store } = await run(
+    answers(parsedOutput({ photo: edge }), verdict(), profile()),
+    pngPhotoJob()
+  );
+  const photo = await decodePhoto(acceptedPhoto(store));
+  assert.deepEqual([photo.width, photo.height], [89, 50]);
+});
+
+test('a box beyond the bottom of an image leaves the result without a photo', async () => {
+  const beyond = photoLocation(1, { x: 0, y: 0.8, w: 0.5, h: 0.5 });
+  const { processed, store } = await run(
+    answers(parsedOutput({ photo: beyond }), verdict(), profile()),
+    pngPhotoJob()
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.equal(acceptedPhoto(store), undefined);
+});
+
+test('a PDF that cannot be rendered is accepted without a photo', async () => {
+  const { processed, store } = await run(
+    answers(parsedOutput({ photo: photoLocation(1, topLeftQuarter) }), verdict(), profile()),
+    photoJob('application/pdf', Buffer.from('not a pdf'), 'biscuit.pdf')
+  );
+  assert.ok(processed.kind === 'finished');
+  assert.equal(processed.result.outcome, 'accepted');
+  assert.equal(acceptedPhoto(store), undefined);
 });

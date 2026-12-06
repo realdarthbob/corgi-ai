@@ -67,10 +67,14 @@ One direction only. Nothing skips a tier, nothing calls upward.
 | `services/` | Classes with the business rules; return typed outcome unions (`{ kind: ... }`) | Import `fastify` or `@/db/*`; receive a `Database`/`Queryable`; write SQL |
 | `dao/`      | Classes that are **the only code that runs SQL**, plus the `TransactionRunner` | Hold a business rule; import `fastify`; return raw rows (parse them into shared domain types) |
 | `utils/`   | Classes with static methods (names, safe error replies)                | Import any tier                                                                          |
+| `storage/`  | Classes behind an interface that are **the only code touching the filesystem**; called by services | Import any tier; be imported by routes, DAOs or utils |
 | `db/`       | Infrastructure: the `pg` client, the `Queryable` interface, hand-written row schemas | Hold queries or rules |
 
 - **No direct database access outside `dao/`.** Not in services, routes, utils or tests of
   services.
+- **No filesystem access outside `storage/`.** The database stores a file's path relative to the
+  configured storage root, never an absolute one, and the store refuses a path that escapes the
+  root.
 - **No ORM and no query builder.** DAOs write parameterised SQL (`$1`, `$2`, never string
   interpolation of values) against an injected `Queryable` (`{ query(text, params) }`), which
   `pg.Pool`, a `pg` transaction client and PGlite all satisfy.
@@ -125,6 +129,8 @@ The database is designed in SQL first; the TypeScript follows it by hand.
 - **Collaborators are classes** behind interfaces: the API store client, the embedder, the
   poller. A deterministic pipeline calls an injected client, not a model-facing tool.
 - Prompts live in `src/prompts/`, constants in `src/constants.ts` (`as const`).
+- **The model decides content; code transforms pixels.** Code crops a photo where the model
+  located it and never searches for or guesses one itself.
 
 ## Web
 
@@ -135,9 +141,10 @@ through the shared Zod schema.
 - Each feature is a `src/modules/<name>/` folder owning its `api/`, `hooks/`, `components/`,
   `pages/` and `types.ts`. Modules never import each other (a job links to a corgi by path string),
   and nothing in `lib/` or `components/` imports a module.
-- Data access is an interface (`JobsApi`, `CorgisApi`) with a class implementation (`MockJobsApi`,
-  `MockCorgisApi` until the endpoints exist) supplied through a React context (`JobsApiContext`,
-  `useJobsApi`) and constructed only in `main.tsx`. Tests pass fakes through `renderApp`.
+- Data access is an interface (`JobsApi`, `CorgisApi`) with an HTTP class implementation that
+  takes `fetch` through its constructor, supplied through a React context (`JobsApiContext`,
+  `useJobsApi`) and constructed only in `main.tsx`. The in-memory implementations are test
+  doubles only. Tests pass fakes through `renderApp`.
 - Contracts come from `packages/shared`; UI-only types live in the module's `types.ts`.
 - Data loads through `lib/use-async.ts`; stateless helpers such as `lib/paging.ts` are classes with
   static methods.
@@ -163,7 +170,7 @@ it. The whole suite runs with no credentials, no database server and no network.
 ```
 apps/
   api/
-    migrations/         V001_initial_schema.sql, ... applied by hand
+    migrations/         V001_initial_schema.sql, V002_add_corgi_image_path.sql, ... applied by hand
     src/
       index.ts          entrypoint: database, DAOs -> TransactionRunner -> services -> routes
       env.schema.ts     Zod env schema + pure parseEnv()
@@ -175,6 +182,7 @@ apps/
       dao/              <name>.dao.ts (+ test), transaction-runner.ts (TransactionRunner, daosOver)
       services/         <name>/<name>.service.ts + <name>.service.test.ts
       utils/            names.ts, errors.ts
+      storage/          filesystem stores (images), behind interfaces
       routes/           <resource>.ts + <resource>.test.ts, one plugin per resource
   agent/
     src/
@@ -214,9 +222,8 @@ are updated in the same change.
 The code predates these rules in the following places. Don't copy them, and don't fix them
 outside a task that is that fix:
 
-- Most API DAOs and services and the `TransactionRunner` are `createX()` factories, not classes;
-  API utils are plain functions.
-- `services/corgi.service.ts` is not in its own folder.
+- The `document` and `indexing-job` DAOs, the indexing-job service and the `TransactionRunner`
+  are `createX()` factories, not classes; API utils are plain functions.
 - Agent collaborators in `src/indexing/` are factory-based.
 - The agent's Postgres thread persistence and the dev Docker Compose stack are specified in
   `openspec/specs/` but not built. Retrieval/search and the chat UI do not exist.
@@ -233,13 +240,15 @@ What `corgi-architecture-verifier` checks on a diff. Each item maps to a section
 4. No SQL, `Queryable` or `@/db/*` import outside `dao/` and `db/`; transactions go
    through `TransactionRunner`; no ORM or query-builder dependency added; SQL is parameterised;
    every row a DAO returns is parsed through its hand-written row schema.
-5. New logic and clients are classes behind interfaces with constructor injection; only
+5. No filesystem access outside `storage/`; only services import it; stored paths are relative
+   to the configured root.
+6. New logic and clients are classes behind interfaces with constructor injection; only
    framework-shaped code is a function.
-6. New services sit in `services/<name>/` with their test.
-7. New migrations are pure SQL named `V<NNN>_<description>.sql`, next in sequence; no committed
+7. New services sit in `services/<name>/` with their test.
+8. New migrations are pure SQL named `V<NNN>_<description>.sql`, next in sequence; no committed
    migration was edited; a schema change comes with its updated row schema; no migration tool
    or codegen was introduced.
-8. Graph and subgraph factories read no `env`; new top-level state fields are in
+9. Graph and subgraph factories read no `env`; new top-level state fields are in
    `packages/shared`.
-9. New tests are only of the allowed kinds; no constant, type or util-only tests.
-10. If the layout or wiring moved, this skill and `AGENTS.md` changed with it.
+10. New tests are only of the allowed kinds; no constant, type or util-only tests.
+11. If the layout or wiring moved, this skill and `AGENTS.md` changed with it.

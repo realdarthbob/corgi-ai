@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { AIMessage, AIMessageChunk, HumanMessage } from '@langchain/core/messages';
 import { MemorySaver } from '@langchain/langgraph';
 import { CORGI_JOB_ID_KEY } from '@corgi-ai/shared';
+import { createCanvas } from '@napi-rs/canvas';
 import { createCorgiGraph } from '@/graph.ts';
 import { PARSE_MAX_OUTPUT_TOKENS } from '@/constants.ts';
 import { createPoller } from '@/indexing/poller.ts';
@@ -270,6 +271,44 @@ test('messages stream mode carries no router, parse, classify or extract output,
   assert.ok(AIMessage.isInstance(reply));
   assert.match(reply.text, /stored the information about Biscuit/);
   assert.doesNotMatch(streamed, /intent|readable|markdown|isCorgi|isDog|"name"/);
+});
+
+test('the photo location and image data are not streamed to the client', async () => {
+  const canvas = createCanvas(100, 100);
+  canvas.getContext('2d').fillRect(0, 0, 100, 100);
+  const store = fakeStore({
+    claim: {
+      ok: true,
+      value: claimedJob({
+        filename: 'biscuit.png',
+        mimeType: 'image/png',
+        contentBase64: canvas.toBuffer('image/png').toString('base64')
+      })
+    }
+  });
+  const photoParsed = { ...parsed, photo: { page: 1, box: { x: 0, y: 0, w: 0.5, h: 0.5 } } };
+  const graph = createCorgiGraph(responses(routed, photoParsed, corgiVerdict, profile), {
+    store,
+    embedder: fakeEmbedder()
+  });
+  let streamed = '';
+  let finalMessages: unknown[] = [];
+  for await (const [namespace, mode, data] of await graph.stream(
+    { messages: [new HumanMessage(`job id: ${JOB_ID}`)] },
+    { streamMode: ['messages', 'values'], subgraphs: true }
+  )) {
+    if (mode === 'messages') {
+      const [chunk] = data;
+      if (AIMessageChunk.isInstance(chunk) || AIMessage.isInstance(chunk)) streamed += chunk.text;
+    } else if (namespace.length === 0) {
+      finalMessages = data.messages;
+    }
+  }
+  const reply = finalMessages.at(-1);
+  assert.ok(AIMessage.isInstance(reply));
+  assert.ok(store.recorded[0]?.result.kind === 'accepted');
+  assert.ok(store.recorded[0].result.photo);
+  assert.doesNotMatch(`${streamed}${reply.text}`, /"page"|"box"|contentBase64|image\/jpeg|\/9j\//);
 });
 
 const claimDownStore = () => fakeStore({ claim: { ok: false, failure: 'unavailable' } });

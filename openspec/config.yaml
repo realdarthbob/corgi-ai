@@ -26,8 +26,8 @@ rules:
       tasks over
     - Quote every glob in a verification command (`--include='*.ts'`, `-- '*.tsx'`); the
       orchestrator may run it under zsh, which aborts on an unquoted glob that matches no file
-    - Order tasks so each one leaves `npm run check` green, rather than leaving the repo broken
-      between tasks
+    - Order tasks so the repo stays green between them; a task's verification runs only its own
+      workspace's checks, and `npm run check` runs once per task group
     - Copy baselines from labelled per-workspace command output, never retype them
     - Pair any task that changes architecture with a documentation task covering AGENTS.md and
       the affected skill, and README.md whenever a setup step, script or command is added or
@@ -49,10 +49,10 @@ operations:
         run corgi-architecture-verifier again on the fix, then corgi-tester again; repeat until PASS
       - Then ask corgi-reviewer to review the work before reporting the change complete, and report
         its findings rather than only that it ran
-      - Finally run corgi-learner with every verifier, tester and reviewer finding and every
-        correction the human made. Put each of its proposals to the human one at a time and apply
-        only the approved ones, then record every outcome in .agents/learnings.md, as the
-        corgi-self-correction skill describes. Never apply a skill or agent edit without approval
+      - Finally record every verifier, tester and reviewer finding and every human correction in
+        .agents/learnings.md as logged only. Run corgi-learner only when the human asks or three
+        changes have been logged since its last run, per corgi-self-correction; put each proposal
+        to the human and never apply a skill or agent edit without approval
       - Tick a task only after running its own stated verification command and seeing it pass
   archive:
     guidance:

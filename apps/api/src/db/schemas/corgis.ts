@@ -8,8 +8,11 @@ export const corgiRowSchema = z.object({
   breed: corgiBreedSchema.nullable(),
   birth_date: z.string().nullable(),
   description: z.string(),
+  image_path: z.string().nullable(),
   created_at: z.date(),
   updated_at: z.date()
 });
+
+export const corgiCountRowSchema = z.object({ total: z.number().int() });
 
 export type CorgiRow = z.infer<typeof corgiRowSchema>;

@@ -6,5 +6,8 @@ export default defineConfig(base, globalIgnores(['.langgraph_api']), {
   languageOptions: {
     globals: globals.node,
     parserOptions: { tsconfigRootDir: import.meta.dirname }
+  },
+  rules: {
+    '@typescript-eslint/no-extraneous-class': ['error', { allowStaticOnly: true }]
   }
 });

@@ -8,7 +8,8 @@ import type { DocumentDao } from '@/dao/document.dao.ts';
 import type { IndexingJobDao, IndexingJobTerminalState } from '@/dao/indexing-job.dao.ts';
 import type { JobDao } from '@/dao/job.dao.ts';
 import type { TransactionRunner } from '@/dao/transaction-runner.ts';
-import type { CorgiService } from '@/services/corgi.service.ts';
+import type { CorgiService } from '@/services/corgi/corgi.service.ts';
+import type { ImageStore } from '@/storage/image-store.ts';
 
 export type ClaimOutcome =
   { kind: 'claimed'; job: ClaimedIndexingJob } | { kind: 'not_claimable' } | { kind: 'not_found' };
@@ -31,6 +32,7 @@ export interface IndexingJobServiceDeps {
   documents: DocumentDao;
   jobs: Pick<JobDao, 'notesForIndexingJob'>;
   corgis: Pick<CorgiService, 'upsertProfile'>;
+  images: ImageStore;
   leaseSeconds: number;
   maxAttempts: number;
 }
@@ -92,12 +94,16 @@ export function createIndexingJobService(deps: IndexingJobServiceDeps): Indexing
     },
 
     // One transaction: any failure rolls the corgi, chunks, document link and job state all back.
-    recordResult: (id, result) =>
-      deps.transactions.run(async (tx): Promise<ResultOutcome> => {
+    async recordResult(id, result) {
+      const { outcome, replacedImage } = await deps.transactions.run(async (tx) => {
+        const recorded = (outcome: ResultOutcome, replaced: string | null = null) => ({
+          outcome,
+          replacedImage: replaced
+        });
         const job = await tx.indexingJobs.lockForResult(id);
-        if (!job) return { kind: 'not_found' };
-        if (job.status === 'succeeded') return { kind: 'already_recorded', job };
-        if (job.status !== 'processing') return { kind: 'not_processing' };
+        if (!job) return recorded({ kind: 'not_found' });
+        if (job.status === 'succeeded') return recorded({ kind: 'already_recorded', job });
+        if (job.status !== 'processing') return recorded({ kind: 'not_processing' });
 
         if (result.kind === 'accepted') {
           const corgi = await deps.corgis.upsertProfile(tx.corgis, result.corgi);
@@ -110,20 +116,31 @@ export function createIndexingJobService(deps: IndexingJobServiceDeps): Indexing
             corgiId: corgi.id,
             parsed: result.parsed
           });
+          let replaced: string | null = null;
+          if (result.photo) {
+            const imagePath = await deps.images.save(corgi.id, job.documentId, result.photo);
+            // The upsert holds this corgi's row lock until commit, so a concurrent result for the
+            // same corgi cannot change the path between reading the old one and writing the new.
+            const previous = await tx.corgis.replaceImagePath(corgi.id, imagePath);
+            if (previous !== imagePath) replaced = previous;
+          }
           const finished = await tx.indexingJobs.finish(id, {
             status: 'succeeded',
             outcome: 'accepted',
             reason: null,
             corgiId: corgi.id
           });
-          return { kind: 'recorded', job: finished };
+          return recorded({ kind: 'recorded', job: finished }, replaced);
         }
 
         const terminal: IndexingJobTerminalState =
           result.kind === 'rejected'
             ? { status: 'succeeded', outcome: 'rejected', reason: result.reason }
             : { status: 'failed', outcome: null, reason: result.reason };
-        return { kind: 'recorded', job: await tx.indexingJobs.finish(id, terminal) };
-      })
+        return recorded({ kind: 'recorded', job: await tx.indexingJobs.finish(id, terminal) });
+      });
+      if (replacedImage !== null) await deps.images.remove(replacedImage).catch(() => undefined);
+      return outcome;
+    }
   };
 }

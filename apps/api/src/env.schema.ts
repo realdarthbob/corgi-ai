@@ -5,6 +5,7 @@ const envSchema = z.object({
   HOST: z.string().min(1).default('0.0.0.0'),
   JOB_LEASE_SECONDS: z.coerce.number().int().positive().default(900),
   JOB_MAX_ATTEMPTS: z.coerce.number().int().positive().default(3),
+  IMAGE_STORAGE_DIR: z.string().min(1).default('data/images'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ })
 });
 

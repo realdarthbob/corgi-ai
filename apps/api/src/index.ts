@@ -3,9 +3,10 @@ import { initApi } from '@/api.ts';
 import { createDatabase } from '@/db/client.ts';
 import { createPgTransactionRunner, daosOver } from '@/dao/transaction-runner.ts';
 import { env } from '@/env.ts';
-import { createCorgiService } from '@/services/corgi.service.ts';
+import { DefaultCorgiService } from '@/services/corgi/corgi.service.ts';
 import { createIndexingJobService } from '@/services/indexing-job/indexing-job.service.ts';
 import { DefaultJobService } from '@/services/job/job.service.ts';
+import { LocalImageStore } from '@/storage/image-store.ts';
 
 const app = Fastify({
   logger: true
@@ -22,7 +23,8 @@ const start = async () => {
   try {
     const daos = daosOver(database.pool);
     const transactions = createPgTransactionRunner(database.pool);
-    const corgis = createCorgiService({ corgis: daos.corgis });
+    const images = new LocalImageStore(env.IMAGE_STORAGE_DIR);
+    const corgis = new DefaultCorgiService(daos.corgis, images, daos.documents);
     await initApi(app, {
       database,
       jobs: new DefaultJobService(transactions, daos.jobs, env.JOB_MAX_ATTEMPTS),
@@ -32,6 +34,7 @@ const start = async () => {
         documents: daos.documents,
         jobs: daos.jobs,
         corgis,
+        images,
         leaseSeconds: env.JOB_LEASE_SECONDS,
         maxAttempts: env.JOB_MAX_ATTEMPTS
       }),

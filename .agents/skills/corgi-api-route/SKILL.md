@@ -32,9 +32,11 @@ export const corgiListItemSchema = corgiProfileSchema.extend({
   updatedAt: z.iso.datetime()
 });
 
-export const corgiListResponseSchema = z.array(corgiListItemSchema);
+export const corgiPageResponseSchema = pageMetaSchema.extend({
+  items: z.array(corgiListItemSchema)
+});
 
-export type CorgiListResponse = z.infer<typeof corgiListResponseSchema>;
+export type CorgiPageResponse = z.infer<typeof corgiPageResponseSchema>;
 ```
 
 Re-export it from `packages/shared/src/index.ts` (relative import, explicit extension). Keep
@@ -48,9 +50,9 @@ lets the tests run with no database:
 
 ```ts
 import type { FastifyInstance } from 'fastify';
-import type { CorgiListResponse } from '@corgi-ai/shared';
-import type { CorgiService } from '@/services/corgi.service.ts';
-import { useSafeErrorHandler } from '@/utils/errors.ts';
+import { corgiListQuerySchema, type CorgiPageResponse } from '@corgi-ai/shared';
+import type { CorgiService } from '@/services/corgi/corgi.service.ts';
+import { sendError, useSafeErrorHandler } from '@/utils/errors.ts';
 
 export interface CorgiRouteOptions {
   service: CorgiService;
@@ -59,8 +61,10 @@ export interface CorgiRouteOptions {
 export async function corgiRoutes(app: FastifyInstance, options: CorgiRouteOptions) {
   useSafeErrorHandler(app);
 
-  app.get('/', async (_request, reply) => {
-    const payload: CorgiListResponse = await options.service.list();
+  app.get('/', async (request, reply) => {
+    const query = corgiListQuerySchema.safeParse(request.query);
+    if (!query.success) return sendError(reply, 400, 'Invalid query');
+    const payload: CorgiPageResponse = await options.service.list(query.data);
     return reply.send(payload);
   });
 }
@@ -94,10 +98,10 @@ and touches the network. Register an `onClose` hook if it holds a resource.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Fastify from 'fastify';
-import { corgiListResponseSchema, type CorgiListItem } from '@corgi-ai/shared';
+import { corgiPageResponseSchema, type CorgiListItem } from '@corgi-ai/shared';
 import { initApi, type ApiDeps } from '@/api.ts';
 import { fake } from '@/fake.ts';
-import type { CorgiService } from '@/services/corgi.service.ts';
+import type { CorgiService } from '@/services/corgi/corgi.service.ts';
 import { inertDeps } from '@/testing.ts';
 
 const biscuit: CorgiListItem = {
@@ -109,7 +113,8 @@ const biscuit: CorgiListItem = {
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z'
 };
-const service = fake<CorgiService>({ list: () => Promise.resolve([biscuit]) });
+const page = { items: [biscuit], total: 1, page: 1, pageSize: 20 };
+const service = fake<CorgiService>({ list: () => Promise.resolve(page) });
 
 async function buildApp(overrides: Partial<ApiDeps> = {}) {
   const app = Fastify();
@@ -124,7 +129,7 @@ test('GET /api/v1/corgis lists the stored corgis', async (t) => {
   const res = await app.inject({ method: 'GET', url: '/api/v1/corgis' });
 
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(corgiListResponseSchema.parse(res.json()), [biscuit]);
+  assert.deepEqual(corgiPageResponseSchema.parse(res.json()), page);
 });
 ```
 
@@ -198,6 +203,8 @@ src/services/   classes: business rules and transaction boundaries. One folder p
 src/dao/        classes: the only code that runs SQL (*.dao.ts), plus the
                 TransactionRunner. No HTTP, no rules.
 src/utils/      stateless helpers, classes with static methods. Import no other layer.
+src/storage/    classes: the only code that touches the filesystem, called by services.
+                Import no other layer.
 src/db/         infrastructure: pg client, Queryable interface, schemas/<table>.ts.
 ```
 
@@ -215,13 +222,12 @@ src/services/
 
 A new service gets its own folder with its class and its test; anything private to that service
 (its outcome types, a helper class) lives in the same folder. No `index.ts` barrel — import the
-file directly: `import { DefaultJobService } from '@/services/job/job.service.ts';`. The existing
-flat `*.service.ts` files predate this; move one into its folder only when the task touches it
-or is that move.
+file directly: `import { DefaultJobService } from '@/services/job/job.service.ts';`.
 
 `apps/api/eslint.config.ts` enforces this with `no-restricted-imports`: routes may not import
-`@/dao/*` or `@/db/*` (or their relative forms, `**/dao/*`, `**/db/*`); services and DAOs may not import `fastify` / `@fastify/*`;
-utils import none of the layers. A violation fails `npm run lint`.
+`@/dao/*`, `@/db/*` or `@/storage/*` (or their relative forms, `**/dao/*`, `**/db/*`,
+`**/storage/*`); services and DAOs may not import `fastify` / `@fastify/*`; utils import none of
+the layers. A violation fails `npm run lint`.
 
 - **Class first, not function first.** DAOs, services, utils and database access are classes;
   new code in these layers never uses the `createX()` factory-function style. Each class
@@ -284,7 +290,9 @@ utils import none of the layers. A violation fails `npm run lint`.
   `app.multipartErrors.FilesLimitError` with 400.
 - **Storing files.** `documents.content` is `bytea` (normalised to `Buffer` by the row schema,
   because PGlite returns `Uint8Array`). The API never parses a file; it checks type and size and
-  stores the original.
+  stores the original. Files kept on disk (photos) go through a `storage/` class: the row holds the
+  path relative to the storage root, the file is written before the transaction commits, and a
+  replaced file is removed only after it commits.
 
 ### Claiming and terminal writes
 
