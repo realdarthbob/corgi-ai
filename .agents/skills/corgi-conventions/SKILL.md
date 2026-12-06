@@ -70,6 +70,8 @@ Write the minimum code that solves the problem. Nothing speculative.
   already rule out. The one sanctioned guard is narrowing after `RETURNING`:
   `if (!row) throw new Error('... returned no row')`. It narrows `T | undefined` and is not
   speculative, so reviewers don't flag it.
+- **Use the constant, never a copy of its value.** Code and text that state a defined value
+  (a limit, a size, a count) derive it from its constant.
 - **If 200 lines could be 50, rewrite it.** Ask: would a senior engineer call this
   overcomplicated? If yes, simplify before you hand it off.
 
@@ -140,7 +142,7 @@ talks to the outside world is constructed where it is used; it arrives as a para
 as the **narrowest interface that expresses what the code needs**.
 
 - `initApi(app, deps)` takes `ApiDeps` — a `HealthCheckedDatabase` (just
-  `{ ping(): Promise<void> }`) plus the `DocumentService`, `JobService` and `CorgiService`
+  `{ ping(): Promise<void> }`) plus the `JobService`, `IndexingJobService` and `CorgiService`
   interfaces — see `apps/api/src/api.ts` and `src/routes/health.ts`. Routes get services, never
   DAOs or the database.
 - `createPostgresThreadSaver(db, checkpointer)` takes a `Queryable`, which is just
@@ -201,10 +203,12 @@ Handle `undefined` explicitly rather than reaching for `!`.
 
 If your change moves, adds or removes a directory, rewires how a layer is wired, adds or drops a
 dependency, or changes a convention, then updating `AGENTS.md`, `corgi-architecture` and whichever
-other skill under `.agents/skills/` covers the area is part of the change, not a follow-up. `AGENTS.md`
-already went stale once by documenting deleted files; a skill that drifts is worse, because it is
-read as instruction rather than description. Edit the file under `.agents/` — `.claude/skills/`
-and `.cursor/skills/` are symlinks to it.
+other skill under `.agents/skills/` covers the area is part of the change, not a follow-up. A
+skill that drifts is read as instruction rather than description. Edit the file under `.agents/`
+— `.claude/skills/` and `.cursor/skills/` are symlinks to it.
+
+Skill and agent text states patterns and conventions in a line or two; never a change's file
+names, identifiers, behaviour or history, which live in the code, specs and `.agents/learnings.md`.
 
 ## Before you finish
 

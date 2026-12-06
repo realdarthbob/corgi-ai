@@ -66,6 +66,7 @@ consumed by nothing, which accomplishes nothing — wire it or leave it out.
   defined there; `corgi-architecture-verifier` checks your diff against it and sends it back if
   it doesn't match, then `corgi-tester` tests it and sends back failures.
 - **Test business logic only**, of the kinds `corgi-architecture` allows. No constant tests.
+  Deleting or moving a test keeps every behaviour it asserted that still exists.
 
 ## Finish properly
 

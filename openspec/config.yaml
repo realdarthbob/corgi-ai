@@ -28,6 +28,7 @@ rules:
       orchestrator may run it under zsh, which aborts on an unquoted glob that matches no file
     - Order tasks so each one leaves `npm run check` green, rather than leaving the repo broken
       between tasks
+    - Copy baselines from labelled per-workspace command output, never retype them
     - Pair any task that changes architecture with a documentation task covering AGENTS.md and
       the affected skill, and README.md whenever a setup step, script or command is added or
       removed or what is built changes (README's Status line mirrors AGENTS.md's Status)

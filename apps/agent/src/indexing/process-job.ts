@@ -5,12 +5,12 @@ import {
   classifierOutputSchema,
   corgiProfileSchema,
   documentKindSchema,
-  jobResultSchema,
+  indexingJobResultSchema,
   parsedDocumentSchema,
-  type ClaimedJob,
+  type ClaimedIndexingJob,
   type IndexingJob,
   type IndexingResult,
-  type JobResult,
+  type IndexingJobResult,
   type ParsedDocument
 } from '@corgi-ai/shared';
 import { MODEL_INPUT_CHARS, NOSTREAM_TAG, PARSE_MAX_OUTPUT_TOKENS } from '@/constants.ts';
@@ -20,14 +20,16 @@ import type { Embedder } from '@/indexing/embedder.ts';
 import type { CorgiStore, StoreFailure } from '@/indexing/store.ts';
 import { countTokens } from '@/indexing/tokens.ts';
 
+export type DocumentResult = Omit<IndexingResult, 'jobId'>;
+
 export interface IndexingDeps {
   store: CorgiStore;
   embedder: Embedder;
 }
 
-export type ProcessedJob =
-  | { kind: 'not_claimed'; jobId: string; failure: StoreFailure }
-  | { kind: 'finished'; result: IndexingResult; profileName?: string };
+export type ProcessedIndexingJob =
+  | { kind: 'not_claimed'; indexingJobId: string; failure: StoreFailure }
+  | { kind: 'finished'; result: DocumentResult; profileName?: string };
 
 // Failure reasons are fixed strings: they are stored on the job and shown to the user, so raw
 // error text (which can carry keys or connection strings) must never reach them.
@@ -70,7 +72,7 @@ const parseOutputSchema = z.object({
 
 // PDFs and images go as LangChain standard blocks, which ChatAnthropic converts to its own
 // document and image sources. Anthropic takes base64 documents only for PDF, so text is decoded.
-function fileContent(job: ClaimedJob): HumanMessage['content'] {
+function fileContent(job: ClaimedIndexingJob): HumanMessage['content'] {
   const mimeType = job.mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
   if (mimeType === 'application/pdf') {
     return [{ type: 'file', mimeType, data: job.contentBase64 }];
@@ -86,7 +88,7 @@ function fileContent(job: ClaimedJob): HumanMessage['content'] {
   throw new PipelineFailure(REASON.PARSE);
 }
 
-const withNotes = (job: ClaimedJob, markdown: string) => {
+const withNotes = (job: ClaimedIndexingJob, markdown: string) => {
   const notes = job.notes?.trim();
   return notes ? `Notes from the user: ${notes}\n\n${markdown}` : markdown;
 };
@@ -139,7 +141,7 @@ async function structured<T>(
 
 async function parseDocument(
   model: BaseChatModel,
-  job: ClaimedJob
+  job: ClaimedIndexingJob
 ): Promise<ParsedDocument | undefined> {
   const output = await structured(
     model,
@@ -158,8 +160,8 @@ async function parseDocument(
 async function buildResult(
   model: BaseChatModel,
   embedder: Embedder,
-  job: ClaimedJob
-): Promise<JobResult> {
+  job: ClaimedIndexingJob
+): Promise<IndexingJobResult> {
   const parsed = await parseDocument(model, job);
   if (parsed === undefined) return { kind: 'rejected', reason: REASON.NO_CONTENT };
 
@@ -211,15 +213,15 @@ async function buildResult(
       embedding: vectors[chunkIndex]
     }))
   };
-  const checked = jobResultSchema.safeParse(candidate);
+  const checked = indexingJobResultSchema.safeParse(candidate);
   if (!checked.success) throw new PipelineFailure(REASON.BUILD);
   return checked.data;
 }
 
-export const resultOfFinishedJob = (job: IndexingJob): IndexingResult | undefined => {
+export const resultOfFinishedIndexingJob = (job: IndexingJob): DocumentResult | undefined => {
   if (job.status === 'succeeded') {
     return {
-      jobId: job.id,
+      indexingJobId: job.id,
       status: 'succeeded',
       ...(job.outcome !== null && { outcome: job.outcome }),
       ...(job.corgiId !== null && { corgiId: job.corgiId }),
@@ -227,20 +229,24 @@ export const resultOfFinishedJob = (job: IndexingJob): IndexingResult | undefine
     };
   }
   if (job.status === 'failed') {
-    return { jobId: job.id, status: 'failed', ...(job.reason !== null && { reason: job.reason }) };
+    return {
+      indexingJobId: job.id,
+      status: 'failed',
+      ...(job.reason !== null && { reason: job.reason })
+    };
   }
   return undefined;
 };
 
-export async function processJob(
+export async function processIndexingJob(
   model: BaseChatModel,
   deps: IndexingDeps,
-  jobId: string
-): Promise<ProcessedJob> {
-  const claim = await deps.store.claimJob(jobId);
-  if (!claim.ok) return { kind: 'not_claimed', jobId, failure: claim.failure };
+  indexingJobId: string
+): Promise<ProcessedIndexingJob> {
+  const claim = await deps.store.claimIndexingJob(indexingJobId);
+  if (!claim.ok) return { kind: 'not_claimed', indexingJobId, failure: claim.failure };
 
-  let result: JobResult;
+  let result: IndexingJobResult;
   try {
     result = await buildResult(model, deps.embedder, claim.value);
   } catch (err) {
@@ -250,32 +256,32 @@ export async function processJob(
 
   // Another processor may have recorded first, so what the store holds is the truth, not what
   // this run computed.
-  const report = (stored: IndexingResult): ProcessedJob => {
+  const report = (stored: DocumentResult): ProcessedIndexingJob => {
     const name =
       result.kind === 'accepted' && stored.outcome === 'accepted' ? result.corgi.name : undefined;
     return { kind: 'finished', result: stored, ...(name !== undefined && { profileName: name }) };
   };
-  const storeFailed = (): ProcessedJob => ({
+  const storeFailed = (): ProcessedIndexingJob => ({
     kind: 'finished',
-    result: { jobId, status: 'failed', reason: REASON.STORE }
+    result: { indexingJobId, status: 'failed', reason: REASON.STORE }
   });
 
-  const recorded = await deps.store.recordResult(jobId, result);
+  const recorded = await deps.store.recordIndexingJobResult(indexingJobId, result);
   if (!recorded.ok) {
     // Best effort: a store that took the claim may still take the failure, leaving the job
     // retryable. If the first write committed before the answer was lost, this one returns what
     // is stored, which is then what gets reported.
     if (result.kind !== 'failed') {
-      const retried = await deps.store.recordResult(jobId, {
+      const retried = await deps.store.recordIndexingJobResult(indexingJobId, {
         kind: 'failed',
         reason: REASON.STORE
       });
-      const stored = retried.ok ? resultOfFinishedJob(retried.value) : undefined;
+      const stored = retried.ok ? resultOfFinishedIndexingJob(retried.value) : undefined;
       if (stored !== undefined) return report(stored);
     }
     return storeFailed();
   }
 
-  const stored = resultOfFinishedJob(recorded.value);
+  const stored = resultOfFinishedIndexingJob(recorded.value);
   return stored === undefined ? storeFailed() : report(stored);
 }

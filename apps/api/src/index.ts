@@ -4,8 +4,8 @@ import { createDatabase } from '@/db/client.ts';
 import { createPgTransactionRunner, daosOver } from '@/dao/transaction-runner.ts';
 import { env } from '@/env.ts';
 import { createCorgiService } from '@/services/corgi.service.ts';
-import { createDocumentService } from '@/services/document.service.ts';
-import { createJobService } from '@/services/job.service.ts';
+import { createIndexingJobService } from '@/services/indexing-job/indexing-job.service.ts';
+import { DefaultJobService } from '@/services/job/job.service.ts';
 
 const app = Fastify({
   logger: true
@@ -25,11 +25,12 @@ const start = async () => {
     const corgis = createCorgiService({ corgis: daos.corgis });
     await initApi(app, {
       database,
-      documents: createDocumentService({ transactions }),
-      jobs: createJobService({
+      jobs: new DefaultJobService(transactions, daos.jobs, env.JOB_MAX_ATTEMPTS),
+      indexingJobs: createIndexingJobService({
         transactions,
-        jobs: daos.jobs,
+        indexingJobs: daos.indexingJobs,
         documents: daos.documents,
+        jobs: daos.jobs,
         corgis,
         leaseSeconds: env.JOB_LEASE_SECONDS,
         maxAttempts: env.JOB_MAX_ATTEMPTS

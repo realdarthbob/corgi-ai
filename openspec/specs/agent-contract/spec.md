@@ -55,39 +55,45 @@ The shared contract SHALL be importable by browser and server code without pulli
 
 ### Requirement: Published indexing outcome
 
-The shared package SHALL export a validation schema and a matching type for the outcome of an
-indexing run, covering the job it belongs to, whether processing succeeded or failed, whether the
-document was accepted or rejected, the resulting corgi identifier and the reason, so a client can
-act on the outcome without importing the agent.
+The shared package SHALL export a validation schema and a matching type for the outcome of
+indexing one document from a conversation, covering the job and the indexing job it belongs to,
+whether processing succeeded or failed, whether the document was accepted or rejected, the
+resulting corgi identifier and the reason. The graph's state SHALL carry a list of these, one per
+document the latest indexing run reported on.
 
 #### Scenario: Client reads the outcome through the shared type
 
 - **WHEN** a client types the agent's state using the shared schemas
-- **THEN** the indexing outcome is typed, including its accepted, rejected and failed forms, and
-  carries the job identifier
+- **THEN** the indexing outcomes are typed as a list, each including its accepted, rejected and
+  failed forms and carrying the job identifier and its own indexing-job identifier
 
 #### Scenario: Outcome is part of the graph's custom state
 
 - **WHEN** the agent's graph state is compared with the shared schema
-- **THEN** the indexing outcome field is present in both, satisfying the existing requirement that
-  every custom field of the top-level state be declared by the shared package
+- **THEN** the list of indexing outcomes is present in both, satisfying the existing requirement
+  that every custom field of the top-level state be declared by the shared package
 
 #### Scenario: Outcome schema carries no agent runtime
 
-- **WHEN** the shared package's dependencies are inspected after the indexing outcome is added
+- **WHEN** the shared package's dependencies are inspected after the indexing outcome is changed
 - **THEN** they still include no `@langchain/*` package, so browser code can import the outcome type
+
+#### Scenario: Outcomes are replaced, not accumulated
+
+- **WHEN** a conversation's indexing branch runs a second time for another job
+- **THEN** the list holds only the outcomes of that second run
 
 ### Requirement: Published job and ingestion contract
 
 The shared package SHALL export validation schemas and matching types for a corgi as clients see
-it, for the document submission response, for an indexing job's state and outcome, for a claimed
-job carrying the original file, for the unified parsed-document structure, and for the terminal
-result a processor records against a job, so the three workspaces agree on those shapes without
-importing one another.
+it, for the job submission's metadata and response, for an indexing job's state and outcome, for
+a claimed indexing job carrying the original file, for the unified parsed-document structure, and
+for the terminal result a processor records against an indexing job, so the three workspaces
+agree on those shapes without importing one another.
 
 #### Scenario: API and agent agree on the recorded result
 
-- **WHEN** the agent records a job's terminal result and the REST API validates one
+- **WHEN** the agent records an indexing job's terminal result and the REST API validates one
 - **THEN** both use the same shared schema, and a result that does not satisfy it is refused by the
   API with a client error
 
@@ -106,21 +112,56 @@ importing one another.
 
 #### Scenario: Conversation names its job through the contract
 
-- **WHEN** a client asks the agent to store a submitted document
+- **WHEN** a client asks the agent to store a submitted job
 - **THEN** it can attach the job identifier under a message field name exported by the shared
   package, so web and agent agree on it without importing each other
 
 #### Scenario: Frontend types the corgi list and job polling
 
-- **WHEN** a client consumes the corgi list or reads an indexing job
+- **WHEN** a client consumes the corgi list or reads a job or an indexing job
 - **THEN** it can type the response from the shared schemas without importing the API or the agent
 
-### Requirement: Published console read contract
+#### Scenario: Submission metadata is validated once
+
+- **WHEN** the console builds a job submission and the API receives one
+- **THEN** both validate the name, notes and hints with the same shared schema, which trims each
+  value, treats a blank one as not set and refuses one over its length limit
+
+#### Scenario: Submission response lists the documents
+
+- **WHEN** a job submission response is validated
+- **THEN** it carries the job identifier and between one and five document identifiers in
+  submission order
+
+### Requirement: Published submission limits
+
+The shared package SHALL export the job submission limits — at most five files per job, at most
+10 MB per file, the supported MIME types with the file extensions that map to them, and the
+maximum lengths of a job's name, notes and a document hint — and the rule that resolves a file's
+type from its declared type and extension, so the console and the API enforce identical limits.
+
+#### Scenario: Console and API agree on a file
+
+- **WHEN** the console checks a file before submission and the API checks the same file
+- **THEN** both resolve it to the same type and both accept it or both reject it
+
+#### Scenario: Markdown without a declared type
+
+- **WHEN** a file named `notes.md` is declared as `application/octet-stream` or with no type
+- **THEN** its type resolves to Markdown, which is supported
+
+#### Scenario: Limits carry no runtime dependency
+
+- **WHEN** the shared package's dependencies are inspected after the limits are added
+- **THEN** they still include no `@langchain/*` package and nothing that needs Node built-ins, so
+  browser code can import them
+
+### Requirement: Published job read contract
 
 The shared package SHALL export validation schemas and matching types for paged job and corgi
-lists, the queries that request them, a job's source document, a job detail carrying its document
-and the maximum number of attempts, and a corgi detail with an optional image URL. These SHALL be
-additions that leave every existing shared schema unchanged.
+lists, the queries that request them, a job with its derived status and document counts, a job
+detail carrying its documents with their processing state and the maximum number of attempts,
+and a corgi detail with an optional image URL.
 
 #### Scenario: Paged list shape
 
@@ -130,19 +171,24 @@ additions that leave every existing shared schema unchanged.
 #### Scenario: List queries
 
 - **WHEN** a list query is validated
-- **THEN** it accepts a positive page number and a bounded page size, defaulting both when absent, plus an optional job status for jobs or optional non-empty search text for corgis, and rejects any other status
+- **THEN** it accepts a positive page number and a bounded page size, defaulting both when absent, plus an optional derived job status (`processing`, `succeeded`, `partially_completed` or `failed`) for jobs or optional non-empty search text for corgis, and rejects any other status
 
-#### Scenario: Job detail carries its maximum
+#### Scenario: Job carries its counts
+
+- **WHEN** a job in a list is validated
+- **THEN** it carries its identifier, name or null, notes or null, derived status, number of documents, number of succeeded documents, and creation and update times
+
+#### Scenario: Job detail carries its documents and maximum
 
 - **WHEN** a job detail is validated
-- **THEN** it carries every field of an indexing job, its single source document's metadata and a positive maximum number of attempts
+- **THEN** it carries every field of a listed job, a positive maximum number of attempts, and one to five documents each with its identifier, indexing-job identifier, file metadata, hint, parsed title, kind and date, and its indexing job's status, outcome, reason, corgi identifier and attempts
+
+#### Scenario: Job and indexing-job statuses are distinct
+
+- **WHEN** a job's status and one of its documents' statuses are validated
+- **THEN** the job's status admits only `processing`, `succeeded`, `partially_completed` and `failed`, and the document's admits only `pending`, `processing`, `succeeded` and `failed`
 
 #### Scenario: Corgi image URL
 
 - **WHEN** a corgi detail is validated
 - **THEN** its image URL is either absent (null) or an absolute `http` or `https` URL, and any other scheme is rejected
-
-#### Scenario: Existing consumers are unaffected
-
-- **WHEN** the API and the agent are type-checked after the additions
-- **THEN** both pass without any change to their code

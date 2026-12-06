@@ -41,9 +41,8 @@ Hard rules:
 ## Tests
 
 Vitest + Testing Library in jsdom, as `*.test.tsx` beside the component. Render pages through
-`renderApp(path, { jobsApi, corgisApi })` from `src/test-utils.tsx` with fakes of the module API
-interfaces, and query by role and accessible name as
-`src/modules/jobs/pages/job-detail-page.test.tsx` does, not by test id or class. Tests must not
+`renderApp` from `src/test-utils.tsx` with fakes of the module API interfaces, and query by role
+and accessible name, not by test id or class. Tests must not
 hit the network. No credentials, no running API, no running agent.
 
 ## Rules that always apply
@@ -61,6 +60,7 @@ hit the network. No credentials, no running API, no running agent.
   defined there; `corgi-architecture-verifier` checks your diff against it and sends it back if
   it doesn't match, then `corgi-tester` tests it and sends back failures.
 - **Test business logic only**, of the kinds `corgi-architecture` allows. No constant tests.
+  Deleting or moving a test keeps every behaviour it asserted that still exists.
 
 ## Finish properly
 

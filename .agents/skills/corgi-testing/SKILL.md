@@ -21,7 +21,7 @@ changed file, decide which test kind covers it:
 | `apps/api/src/dao/<n>.dao.ts`             | `<n>.dao.test.ts`: against a PGlite with every migration applied        |
 | `apps/api/src/utils/*`, row schemas       | Through the route or service that uses it, never on its own             |
 | `apps/agent/src/graph.ts`, `subgraphs/*`  | Node tests (one node, fake model and deps) and graph integration tests  |
-| `apps/agent/src/indexing/*`               | Through `processJob` / the subgraph with `fakeDeps()`                   |
+| `apps/agent/src/indexing/*`               | Through `processIndexingJob` / the subgraph with `fakeDeps()`           |
 | `apps/web/src/**/*.tsx`                   | Component behaviour through Testing Library                             |
 | `packages/shared/*`, constants, prompts   | Through the consumer that parses or uses it; no test of its own         |
 
@@ -41,7 +41,7 @@ for the deletion.
 - **Only critical comments in tests**, per `corgi-conventions`. No `// Arrange` / `// Act` /
   `// Assert`, no narration. The test name says what is checked; the assertions say how.
 - **One behaviour per test**, named as the observable outcome:
-  `'POST /api/v1/jobs/:id/claim returns 409 when the lease is held'`.
+  `'POST /api/v1/indexing-jobs/:id/claim returns 409 when the lease is held'`.
 - **Fakes, not the world.** No `DATABASE_URL`, no `ANTHROPIC_API_KEY`, no Postgres server, no
   network. Inject a fake through the narrow interface; `fake<T>(partial)` in `apps/api/src/fake.ts`
   builds one. Graphs get `structuredAnswers` / `FakeStructuredModel` and `fakeDeps()`.

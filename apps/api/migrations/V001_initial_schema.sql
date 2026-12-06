@@ -38,8 +38,18 @@ CREATE TABLE documents (
   submitted_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
+CREATE TABLE jobs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  name text,
+  notes text,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
 CREATE TABLE indexing_jobs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  job_id uuid NOT NULL,
+  position smallint NOT NULL,
   document_id uuid NOT NULL,
   status indexing_job_status DEFAULT 'pending' NOT NULL,
   outcome indexing_job_outcome,
@@ -64,6 +74,7 @@ CREATE TABLE document_chunks (
 ALTER TABLE document_chunks ADD CONSTRAINT document_chunks_document_id_documents_id_fk FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE NO ACTION ON UPDATE NO ACTION;
 ALTER TABLE document_chunks ADD CONSTRAINT document_chunks_corgi_id_corgis_id_fk FOREIGN KEY (corgi_id) REFERENCES corgis(id) ON DELETE NO ACTION ON UPDATE NO ACTION;
 ALTER TABLE documents ADD CONSTRAINT documents_corgi_id_corgis_id_fk FOREIGN KEY (corgi_id) REFERENCES corgis(id) ON DELETE NO ACTION ON UPDATE NO ACTION;
+ALTER TABLE indexing_jobs ADD CONSTRAINT indexing_jobs_job_id_jobs_id_fk FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE NO ACTION ON UPDATE NO ACTION;
 ALTER TABLE indexing_jobs ADD CONSTRAINT indexing_jobs_document_id_documents_id_fk FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE NO ACTION ON UPDATE NO ACTION;
 ALTER TABLE indexing_jobs ADD CONSTRAINT indexing_jobs_corgi_id_corgis_id_fk FOREIGN KEY (corgi_id) REFERENCES corgis(id) ON DELETE NO ACTION ON UPDATE NO ACTION;
 
@@ -73,3 +84,5 @@ CREATE INDEX document_chunks_embedding_idx ON document_chunks USING hnsw (embedd
 CREATE UNIQUE INDEX document_chunks_document_chunk_key ON document_chunks USING btree (document_id, chunk_index);
 CREATE INDEX documents_corgi_id_idx ON documents USING btree (corgi_id);
 CREATE INDEX indexing_jobs_status_idx ON indexing_jobs USING btree (status);
+CREATE UNIQUE INDEX indexing_jobs_job_position_key ON indexing_jobs USING btree (job_id, position);
+CREATE INDEX jobs_created_at_id_idx ON jobs USING btree (created_at DESC, id DESC);

@@ -67,7 +67,7 @@ test('a refused claim is normal and the next job is still processed', () =>
       store: fakeStore({ pending: [indexingJob({ id: 'a' }), indexingJob({ id: 'b' })] }),
       process: (id) => {
         seen.push(id);
-        return Promise.resolve({ kind: 'not_claimed', jobId: id, failure: 'conflict' });
+        return Promise.resolve({ kind: 'not_claimed', indexingJobId: id, failure: 'conflict' });
       },
       intervalMs: INTERVAL
     });

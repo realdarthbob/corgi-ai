@@ -10,11 +10,12 @@ writing code rather than inferring conventions from whichever file you opened.
 corgis (health records, vet reports, pedigrees, feeding plans), an agent indexes them, and users
 ask questions through a chat interface.
 
-Status: **early**. Built: the Fastify API (documents, indexing jobs, corgis, pgvector chunks),
-the LangGraph agent with an intent router, a working indexing subgraph and a background poller,
-the web console shell (sidebar, header, chat and settings placeholders) with the
-Jobs list and detail and the Corgis list and detail (all console data is mocked until the
-endpoints exist), the API Docker image and CI/CD. **Not built:** retrieval/search, the chat UI,
+Status: **early**. Built: the Fastify API (jobs (batches of up to five documents), documents,
+indexing jobs, corgis, pgvector chunks), the LangGraph agent with an intent router, an indexing
+subgraph that stores a whole job named in the conversation and a background poller, the web
+console shell (sidebar, header, chat and settings placeholders) with the Jobs list, detail and
+New job form for multi-document jobs and the Corgis list and detail (all console data is mocked
+until an HTTP client is wired in), the API Docker image and CI/CD. **Not built:** retrieval/search, the chat UI,
 the agent's Postgres thread persistence and the dev Docker Compose stack (the last two are
 specified in `openspec/specs/`). Don't assume they exist.
 

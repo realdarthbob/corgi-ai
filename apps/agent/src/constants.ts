@@ -24,8 +24,10 @@ export const STORE_TIMEOUT_MS = 30_000;
 
 export const INDEXING_REPLY = {
   NO_DOCUMENT:
-    'I could not find a submitted document to store. Please submit the document first, then ask me to store it and mention its job id.',
+    'I could not find a submitted job to store. Please submit your documents first, then ask me to store them and mention the job id.',
   FAILED: 'I could not store the document right now. Nothing was saved, so please try again later.',
   IN_PROGRESS: 'That document is already being processed. Ask me again in a moment.',
-  UNKNOWN_JOB: 'I could not find that document submission, so nothing was stored.'
+  UNKNOWN_JOB: 'I could not find that submission, so nothing was stored.',
+  JOB_UNREADABLE:
+    'I could not read that submission right now, so nothing was stored. Please try again later.'
 } as const;

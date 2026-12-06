@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { BaseMessage } from '@langchain/core/messages';
 import { PARSE_MAX_OUTPUT_TOKENS } from '@/constants.ts';
 import { createHttpCorgiStore } from '@/indexing/store.ts';
-import { processJob } from '@/indexing/process-job.ts';
+import { processIndexingJob } from '@/indexing/process-job.ts';
 import {
   claimedJob,
   fakeEmbedder,
@@ -55,7 +55,7 @@ const words = (count: number) => Array.from({ length: count }, (_, i) => `w${Str
 
 const run = async (model: FakeStructuredModel, store = fakeStore()) => {
   const embedder = fakeEmbedder();
-  const processed = await processJob(model, { store, embedder }, 'job-1');
+  const processed = await processIndexingJob(model, { store, embedder }, 'job-1');
   return { processed, store, embedder };
 };
 
@@ -92,7 +92,7 @@ test('another breed is rejected with the reason, and nothing is embedded', async
   );
   assert.ok(processed.kind === 'finished');
   assert.deepEqual(processed.result, {
-    jobId: 'job-1',
+    indexingJobId: 'job-1',
     status: 'succeeded',
     outcome: 'rejected',
     reason: 'This is a Labrador.'
@@ -112,7 +112,7 @@ test('a non-dog is rejected', async () => {
 test('a refused claim does no work', async () => {
   const store = fakeStore({ claim: { ok: false, failure: 'conflict' } });
   const { processed, embedder } = await run(answers(parsedOutput(), verdict()), store);
-  assert.deepEqual(processed, { kind: 'not_claimed', jobId: 'job-1', failure: 'conflict' });
+  assert.deepEqual(processed, { kind: 'not_claimed', indexingJobId: 'job-1', failure: 'conflict' });
   assert.equal(store.recorded.length, 0);
   assert.equal(embedder.calls.length, 0);
 });
@@ -189,7 +189,7 @@ test('a document with no readable content is rejected, not failed, and nothing e
   const { processed, store, embedder } = await run(model, pdfJob());
   assert.ok(processed.kind === 'finished');
   assert.deepEqual(processed.result, {
-    jobId: 'job-1',
+    indexingJobId: 'job-1',
     status: 'succeeded',
     outcome: 'rejected',
     reason: 'No readable content was found in the document.'
@@ -236,6 +236,16 @@ test('the classifier receives the parsed Markdown, not the file', async () => {
   assert.doesNotMatch(JSON.stringify(model.seen[1]), /JVBERi0x/);
 });
 
+test('the claim notes, job notes and hint together, reach the classifier and extractor unchanged', async () => {
+  const notes = 'Job: Owner is Sam\n\nDocument: vaccination record';
+  const model = recordingModel(parsedOutput({ markdown: 'Body.' }), verdict(), profile());
+  const store = fakeStore({ claim: { ok: true, value: claimedJob({ notes }) } });
+  await run(model, store);
+  const expected = `Notes from the user: ${notes}\n\nBody.`;
+  assert.equal(model.seen[1]?.[1]?.content, expected);
+  assert.equal(model.seen[2]?.[1]?.content, expected);
+});
+
 test('a result already recorded by another processor is reported, not the computed one', async () => {
   const store = fakeStore({
     record: {
@@ -254,7 +264,7 @@ test('a result already recorded by another processor is reported, not the comput
   assert.equal(store.recorded[0]?.result.kind, 'accepted');
   assert.ok(processed.kind === 'finished');
   assert.deepEqual(processed.result, {
-    jobId: 'job-1',
+    indexingJobId: 'job-1',
     status: 'succeeded',
     outcome: 'rejected',
     reason: 'Recorded as a Labrador.'
@@ -269,7 +279,7 @@ test('a stored failure is reported over a computed acceptance', async () => {
   const { processed } = await run(answers(parsedOutput(), verdict(), profile()), store);
   assert.ok(processed.kind === 'finished');
   assert.deepEqual(processed.result, {
-    jobId: 'job-1',
+    indexingJobId: 'job-1',
     status: 'failed',
     reason: 'Stored failure.'
   });
@@ -333,7 +343,7 @@ test('an embedder failure, a malformed result and an unexpected error have disti
   const reasons = new Set<string>();
 
   const embedFails = fakeStore();
-  await processJob(
+  await processIndexingJob(
     answers(parsedOutput(), verdict(), profile()),
     { store: embedFails, embedder: { embed: () => Promise.reject(new Error('boom')) } },
     'job-1'
@@ -341,7 +351,7 @@ test('an embedder failure, a malformed result and an unexpected error have disti
   reasons.add(failedReason(embedFails));
 
   const malformed = fakeStore();
-  await processJob(
+  await processIndexingJob(
     answers(parsedOutput(), verdict(), profile()),
     { store: malformed, embedder: { embed: (texts) => Promise.resolve(texts.map(() => [0.1])) } },
     'job-1'
@@ -373,7 +383,10 @@ test('an embedder failure, a malformed result and an unexpected error have disti
 test('a failure write that returns the stored acceptance is reported as accepted', async () => {
   const store = fakeStore();
   let writes = 0;
-  store.recordResult = (_jobId, _result): ReturnType<typeof store.recordResult> => {
+  store.recordIndexingJobResult = (
+    _jobId,
+    _result
+  ): ReturnType<typeof store.recordIndexingJobResult> => {
     writes++;
     return Promise.resolve(
       writes === 1
@@ -406,7 +419,7 @@ test('a result write the store never answers completes the run as not stored', a
     },
     20
   );
-  const processed = await processJob(
+  const processed = await processIndexingJob(
     answers(parsedOutput(), verdict(), profile()),
     { store, embedder: fakeEmbedder() },
     'job-1'

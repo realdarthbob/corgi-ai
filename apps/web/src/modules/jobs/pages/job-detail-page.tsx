@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
-import { JobDocumentCard } from '@/modules/jobs/components/job-document-card.tsx';
-import { JobRetryHint } from '@/modules/jobs/components/job-retry-hint.tsx';
+import { JobDocumentsTable } from '@/modules/jobs/components/job-documents-table.tsx';
 import { JobStatusBadge } from '@/modules/jobs/components/job-status-badge.tsx';
 import { useJobDetail } from '@/modules/jobs/hooks/use-job-detail.ts';
 
@@ -26,33 +25,16 @@ export function JobDetailPage() {
           </CardHeader>
           <CardContent>
             <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
+              <dt className="text-muted-foreground">Name</dt>
+              <dd>{job.name ?? 'Untitled'}</dd>
+              <dt className="text-muted-foreground">Notes</dt>
+              <dd>{job.notes ?? '—'}</dd>
               <dt className="text-muted-foreground">Status</dt>
               <dd>
                 <JobStatusBadge status={job.status} />
               </dd>
-              <dt className="text-muted-foreground">Outcome</dt>
-              <dd>{job.outcome ?? '—'}</dd>
-              <dt className="text-muted-foreground">Reason</dt>
-              <dd>{job.reason ?? '—'}</dd>
-              <dt className="text-muted-foreground">Corgi</dt>
-              <dd>
-                {job.corgiId ? (
-                  <Link to={`/corgis/${job.corgiId}`} className="underline">
-                    {job.corgiId}
-                  </Link>
-                ) : (
-                  '—'
-                )}
-              </dd>
-              <dt className="text-muted-foreground">Attempts</dt>
-              <dd className="flex items-center gap-2">
-                {job.attempts} / {job.maxAttempts}
-                <JobRetryHint
-                  status={job.status}
-                  attempts={job.attempts}
-                  maxAttempts={job.maxAttempts}
-                />
-              </dd>
+              <dt className="text-muted-foreground">Succeeded</dt>
+              <dd>{`${String(job.succeededCount)}/${String(job.documentCount)}`}</dd>
               <dt className="text-muted-foreground">Created</dt>
               <dd>{job.createdAt}</dd>
               <dt className="text-muted-foreground">Updated</dt>
@@ -60,7 +42,14 @@ export function JobDetailPage() {
             </dl>
           </CardContent>
         </Card>
-        <JobDocumentCard document={job.document} />
+        <Card>
+          <CardHeader>
+            <CardTitle>Documents</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <JobDocumentsTable documents={job.documents} maxAttempts={job.maxAttempts} />
+          </CardContent>
+        </Card>
       </div>
     );
   }

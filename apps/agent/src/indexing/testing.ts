@@ -1,8 +1,10 @@
 import {
   EMBEDDING_DIMENSIONS,
-  type ClaimedJob,
+  type ClaimedIndexingJob,
   type IndexingJob,
-  type JobResult
+  type IndexingJobResult,
+  type JobDetail,
+  type JobDocument
 } from '@corgi-ai/shared';
 import type { BaseLanguageModelInput } from '@langchain/core/language_models/base';
 import type { BaseMessage } from '@langchain/core/messages';
@@ -12,7 +14,7 @@ import type { Embedder } from '@/indexing/embedder.ts';
 import type { IndexingDeps } from '@/indexing/process-job.ts';
 import type { CorgiStore, StoreFailure, StoreResult } from '@/indexing/store.ts';
 
-export const claimedJob = (overrides: Partial<ClaimedJob> = {}): ClaimedJob => ({
+export const claimedJob = (overrides: Partial<ClaimedIndexingJob> = {}): ClaimedIndexingJob => ({
   jobId: 'job-1',
   documentId: 'doc-1',
   filename: 'biscuit.txt',
@@ -38,14 +40,47 @@ export const indexingJob = (overrides: Partial<IndexingJob> = {}): IndexingJob =
   ...overrides
 });
 
+export const jobDocument = (overrides: Partial<JobDocument> = {}): JobDocument => ({
+  documentId: 'doc-1',
+  indexingJobId: 'job-1',
+  filename: 'biscuit.txt',
+  mimeType: 'text/plain',
+  byteSize: 52,
+  hint: null,
+  title: null,
+  documentKind: null,
+  documentDate: null,
+  submittedAt: '2026-01-01T00:00:00.000Z',
+  status: 'pending',
+  outcome: null,
+  reason: null,
+  corgiId: null,
+  attempts: 0,
+  ...overrides
+});
+
+export const jobDetail = (documents: JobDocument[] = [jobDocument()]): JobDetail => ({
+  id: 'batch-1',
+  name: null,
+  notes: null,
+  status: 'processing',
+  documentCount: documents.length,
+  succeededCount: 0,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  maxAttempts: 3,
+  documents
+});
+
 export interface FakeStore extends CorgiStore {
   claims: string[];
-  recorded: { jobId: string; result: JobResult }[];
+  recorded: { indexingJobId: string; result: IndexingJobResult }[];
 }
 
 export interface FakeStoreOptions {
   pending?: IndexingJob[];
-  claim?: StoreResult<ClaimedJob>;
+  detail?: StoreResult<JobDetail>;
+  claim?: StoreResult<ClaimedIndexingJob>;
   job?: StoreResult<IndexingJob>;
   record?: StoreResult<IndexingJob>;
   list?: () => StoreResult<IndexingJob[]>;
@@ -60,26 +95,29 @@ export function fakeStore(options: FakeStoreOptions = {}): FakeStore {
   const store: FakeStore = {
     claims: [],
     recorded: [],
-    listPendingJobs: () =>
+    getJob: () => Promise.resolve(options.detail ?? { ok: true, value: jobDetail() }),
+    listPendingIndexingJobs: () =>
       Promise.resolve(options.list?.() ?? { ok: true, value: options.pending ?? [] }),
-    getJob: () =>
+    getIndexingJob: () =>
       Promise.resolve(
         options.job ?? {
           ok: true,
           value: indexingJob({ status: 'succeeded', outcome: 'accepted', corgiId: 'corgi-1' })
         }
       ),
-    claimJob: (jobId) => {
-      store.claims.push(jobId);
-      return Promise.resolve(options.claim ?? { ok: true, value: claimedJob({ jobId }) });
+    claimIndexingJob: (indexingJobId) => {
+      store.claims.push(indexingJobId);
+      return Promise.resolve(
+        options.claim ?? { ok: true, value: claimedJob({ jobId: indexingJobId }) }
+      );
     },
-    recordResult: (jobId, result) => {
-      store.recorded.push({ jobId, result });
+    recordIndexingJobResult: (indexingJobId, result) => {
+      store.recorded.push({ indexingJobId, result });
       return Promise.resolve(
         options.record ?? {
           ok: true,
           value: indexingJob({
-            id: jobId,
+            id: indexingJobId,
             status: result.kind === 'failed' ? 'failed' : 'succeeded',
             outcome: result.kind === 'accepted' || result.kind === 'rejected' ? result.kind : null,
             reason: result.kind === 'accepted' ? null : result.reason,
@@ -93,7 +131,13 @@ export function fakeStore(options: FakeStoreOptions = {}): FakeStore {
 }
 
 export const downStore = (): FakeStore =>
-  fakeStore({ claim: unavailable, job: unavailable, record: unavailable, list: () => unavailable });
+  fakeStore({
+    detail: unavailable,
+    claim: unavailable,
+    job: unavailable,
+    record: unavailable,
+    list: () => unavailable
+  });
 
 export const fakeEmbedder = (): Embedder & { calls: string[][] } => {
   const calls: string[][] = [];

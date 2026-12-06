@@ -55,14 +55,25 @@ active.
 
 ### Requirement: Jobs list
 
-The jobs page SHALL list indexing jobs one page at a time, newest first by creation time with ties
-broken by identifier, showing for each job its identifier, status, outcome, attempts and
-creation time, with each job linking to its detail page.
+The jobs page SHALL list jobs one page at a time, newest first by creation time with ties broken
+by identifier, showing for each job its name (or "Untitled" when it has none), derived status,
+succeeded documents out of total as "x/N", and creation time, with each job linking to its
+detail page.
 
 #### Scenario: Newest jobs first
 
 - **WHEN** the user opens the jobs page
 - **THEN** the first page of jobs is shown, ordered by creation time descending, and jobs created at the same instant are ordered by identifier descending
+
+#### Scenario: Row contents
+
+- **WHEN** a job named "Biscuit records" with 2 of its 3 documents succeeded is listed
+- **THEN** its row shows "Biscuit records", its derived status, "2/3" and its creation time
+
+#### Scenario: Job without a name
+
+- **WHEN** a job has no name
+- **THEN** its row shows "Untitled" as the link to its detail page
 
 #### Scenario: Paging through jobs
 
@@ -81,13 +92,18 @@ creation time, with each job linking to its detail page.
 
 ### Requirement: Jobs status filter
 
-The jobs page SHALL let the user filter the list by status — all, pending, processing, succeeded
-or failed — and SHALL return to the first page whenever the filter changes.
+The jobs page SHALL let the user filter the list by derived status — all, processing, succeeded,
+partially completed or failed — and SHALL return to the first page whenever the filter changes.
 
 #### Scenario: Filtering by status
 
 - **WHEN** the user selects the "failed" filter
 - **THEN** only failed jobs are listed, and the total page count reflects only failed jobs
+
+#### Scenario: Filtering partially completed jobs
+
+- **WHEN** the user selects the "partially completed" filter
+- **THEN** only jobs whose derived status is partially completed are listed
 
 #### Scenario: Filter resets the page
 
@@ -136,23 +152,24 @@ SHALL show a generic failure message that does not include the underlying error 
 
 ### Requirement: Job detail
 
-The job detail page SHALL show a job's status, outcome, reason, linked corgi, attempts, creation
-and update times, and the metadata of the job's single source document.
+The job detail page SHALL show a header with the job's name, notes, derived status, "x/N" count,
+and creation and update times, and a table with one row per document showing its filename,
+processing status, outcome, linked corgi, attempts, hint and reason.
 
 #### Scenario: Job fields
 
 - **WHEN** the user opens a job's detail page
-- **THEN** its status, outcome, reason, creation time and update time are shown, with an explicit empty marker for an outcome or reason that is not set
-
-#### Scenario: Linked corgi
-
-- **WHEN** the job has a corgi identifier
-- **THEN** it is shown as a link to that corgi's detail page, and when it has none, an empty marker is shown instead of a link
+- **THEN** its name, notes, derived status, succeeded-of-total count, creation time and update time are shown, with "Untitled" for a missing name and an explicit empty marker for missing notes
 
 #### Scenario: Source document
 
-- **WHEN** the job detail is shown
-- **THEN** the document's filename, MIME type, size, title, kind, date, notes and submission time are shown, with an empty marker for any that are not set
+- **WHEN** the job has three documents
+- **THEN** the table has three rows in submission order, each with the document's filename, status, outcome, hint and reason, and an explicit empty marker for an outcome, hint or reason that is not set
+
+#### Scenario: Linked corgi
+
+- **WHEN** a document has a corgi identifier
+- **THEN** its row shows it as a link to that corgi's detail page, and when it has none, an empty marker is shown instead of a link
 
 #### Scenario: Unknown job
 
@@ -161,29 +178,29 @@ and update times, and the metadata of the job's single source document.
 
 ### Requirement: Job attempts and retry hint
 
-The job detail page SHALL show attempts as "attempts / maximum attempts", taking the maximum from
-the job data rather than a value fixed in the console, and SHALL show a retry hint for failed
-jobs only.
+Each document row on the job detail page SHALL show attempts as "attempts / maximum attempts",
+taking the maximum from the job data rather than a value fixed in the console, and SHALL show a
+retry hint for failed documents only.
 
 #### Scenario: Attempts against the maximum
 
-- **WHEN** a job has made 2 attempts and its data gives a maximum of 3
-- **THEN** attempts are shown as "2 / 3"
+- **WHEN** a document has made 2 attempts and the job data gives a maximum of 3
+- **THEN** that document's attempts are shown as "2 / 3"
 
 #### Scenario: Failed job that will retry
 
-- **WHEN** a job has failed and its attempts are fewer than the maximum
-- **THEN** the page shows "Will retry"
+- **WHEN** a document has failed and its attempts are fewer than the maximum
+- **THEN** its row shows "Will retry"
 
 #### Scenario: Failed job with retries exhausted
 
-- **WHEN** a job has failed and its attempts are equal to or greater than the maximum
-- **THEN** the page shows "Retries exhausted"
+- **WHEN** a document has failed and its attempts are equal to or greater than the maximum
+- **THEN** its row shows "Retries exhausted"
 
 #### Scenario: No hint for other states
 
-- **WHEN** a job is pending, processing or succeeded
-- **THEN** no retry hint is shown
+- **WHEN** a document is pending, processing or succeeded
+- **THEN** its row shows no retry hint
 
 ### Requirement: Corgis list
 
@@ -316,9 +333,10 @@ controls.
 
 ### Requirement: Mock data source
 
-Until the backend endpoints exist, the console SHALL serve every list and detail request from
-in-browser sample data that it validates against the shared contract, and SHALL make no network
-request for that data.
+Until the backend endpoints are wired in, the console SHALL serve every list, detail and job
+creation request from in-browser data that it validates against the shared contract, SHALL keep
+jobs created in the session so later list and detail requests include them, and SHALL make no
+network request for that data.
 
 #### Scenario: Data without a backend
 
@@ -330,7 +348,57 @@ request for that data.
 - **WHEN** sample data that does not match the shared contract is served
 - **THEN** the request fails and the page shows its failure message rather than the malformed data
 
+#### Scenario: Created job is kept
+
+- **WHEN** the user creates a job and then returns to the jobs list
+- **THEN** the new job is listed first with status processing and "0/N", and its detail shows every document awaiting processing with no attempts
+
 #### Scenario: Replaceable data source
 
 - **WHEN** the console is rendered with a different data source implementing the same interface
 - **THEN** every page reads from that source, with no change to the pages
+
+### Requirement: Job creation
+
+The jobs page SHALL offer a "New job" control that opens a form with an optional name, optional
+notes, a file picker accepting one to five files, an optional hint per file and a control to
+remove each file. Submitting it SHALL create the job and open its detail page.
+
+#### Scenario: Opening the form
+
+- **WHEN** the user activates "New job" on the jobs page
+- **THEN** a form opens with empty name and notes fields, no files and a disabled submit control
+
+#### Scenario: Adding files with hints
+
+- **WHEN** the user adds two supported files and types a hint for the second
+- **THEN** both files are listed by name, each with its own hint field, and the second file's
+  hint holds the typed text
+
+#### Scenario: Removing a file
+
+- **WHEN** the user removes one of the listed files
+- **THEN** it and its hint disappear from the form and the remaining files keep their hints
+
+#### Scenario: Invalid file flagged inline
+
+- **WHEN** the user adds a file of an unsupported type or larger than the size limit
+- **THEN** that file's row states the problem, and the submit control is disabled while any
+  listed file is invalid
+
+#### Scenario: File limit
+
+- **WHEN** five files are listed
+- **THEN** the form does not accept a sixth file and states the limit of five
+
+#### Scenario: Successful creation
+
+- **WHEN** the user submits a valid form
+- **THEN** the job is created with the entered name, notes, files and hints, the form closes,
+  and the new job's detail page is shown with its documents awaiting processing
+
+#### Scenario: Creation fails
+
+- **WHEN** the data source rejects the creation
+- **THEN** the form stays open with everything the user entered, and a generic failure message
+  is shown that does not contain the rejection's message

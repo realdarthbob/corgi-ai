@@ -1,16 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { corgiRoutes } from '@/routes/corgis.ts';
-import { documentRoutes } from '@/routes/documents.ts';
 import { healthRoutes, type HealthCheckedDatabase } from '@/routes/health.ts';
+import { indexingJobRoutes } from '@/routes/indexing-jobs.ts';
 import { jobRoutes } from '@/routes/jobs.ts';
 import type { CorgiService } from '@/services/corgi.service.ts';
-import type { DocumentService } from '@/services/document.service.ts';
-import type { JobService } from '@/services/job.service.ts';
+import type { IndexingJobService } from '@/services/indexing-job/indexing-job.service.ts';
+import type { JobService } from '@/services/job/job.service.ts';
 
 export interface ApiDeps {
   database: HealthCheckedDatabase;
-  documents: DocumentService;
   jobs: JobService;
+  indexingJobs: IndexingJobService;
   corgis: CorgiService;
 }
 
@@ -20,7 +20,10 @@ export async function initApi(app: FastifyInstance, deps: ApiDeps) {
   });
 
   await app.register(healthRoutes, { prefix: '/api/v1/health', database: deps.database });
-  await app.register(documentRoutes, { prefix: '/api/v1/documents', service: deps.documents });
   await app.register(jobRoutes, { prefix: '/api/v1/jobs', service: deps.jobs });
+  await app.register(indexingJobRoutes, {
+    prefix: '/api/v1/indexing-jobs',
+    service: deps.indexingJobs
+  });
   await app.register(corgiRoutes, { prefix: '/api/v1/corgis', service: deps.corgis });
 }

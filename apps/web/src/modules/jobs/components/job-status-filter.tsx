@@ -1,7 +1,13 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import type { JobStatusFilter } from '@/modules/jobs/types.ts';
 
-const filters: JobStatusFilter[] = ['all', 'pending', 'processing', 'succeeded', 'failed'];
+const filters: JobStatusFilter[] = [
+  'all',
+  'processing',
+  'succeeded',
+  'partially_completed',
+  'failed'
+];
 
 interface JobStatusFilterProps {
   value: JobStatusFilter;
@@ -22,7 +28,7 @@ export function JobStatusFilterControl({ value, onChange }: JobStatusFilterProps
     >
       {filters.map((filter) => (
         <ToggleGroupItem key={filter} value={filter}>
-          {filter}
+          {filter.replace('_', ' ')}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

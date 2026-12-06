@@ -138,7 +138,7 @@ test('the routing fallback sends a state with no intent to the not-understood re
   const state = {
     messages: [new HumanMessage('hi')],
     intent: undefined,
-    indexingResult: undefined
+    indexingResults: undefined
   };
   assert.equal(routingDecision(state, {}), 'fallback');
 
@@ -159,7 +159,7 @@ test('an indexing run with no document ends with exactly one request to submit i
   assert.equal(messages.length, 2);
   assert.ok(HumanMessage.isInstance(messages[0]));
   assert.ok(AIMessage.isInstance(messages[1]));
-  assert.match(messages[1].text, /submit the document/);
+  assert.match(messages[1].text, /submit your documents/);
 });
 
 test('a search run ends with the human message and exactly one not-implemented reply', async () => {

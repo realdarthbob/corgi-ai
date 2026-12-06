@@ -1,10 +1,12 @@
 import {
-  claimedJobSchema,
+  claimedIndexingJobSchema,
   indexingJobSchema,
-  jobListResponseSchema,
-  type ClaimedJob,
+  indexingJobListResponseSchema,
+  jobDetailSchema,
+  type ClaimedIndexingJob,
   type IndexingJob,
-  type JobResult
+  type IndexingJobResult,
+  type JobDetail
 } from '@corgi-ai/shared';
 import { STORE_TIMEOUT_MS } from '@/constants.ts';
 
@@ -13,10 +15,14 @@ export type StoreFailure = 'conflict' | 'not_found' | 'unavailable';
 export type StoreResult<T> = { ok: true; value: T } | { ok: false; failure: StoreFailure };
 
 export interface CorgiStore {
-  listPendingJobs(): Promise<StoreResult<IndexingJob[]>>;
-  getJob(jobId: string): Promise<StoreResult<IndexingJob>>;
-  claimJob(jobId: string): Promise<StoreResult<ClaimedJob>>;
-  recordResult(jobId: string, result: JobResult): Promise<StoreResult<IndexingJob>>;
+  getJob(jobId: string): Promise<StoreResult<JobDetail>>;
+  listPendingIndexingJobs(): Promise<StoreResult<IndexingJob[]>>;
+  getIndexingJob(indexingJobId: string): Promise<StoreResult<IndexingJob>>;
+  claimIndexingJob(indexingJobId: string): Promise<StoreResult<ClaimedIndexingJob>>;
+  recordIndexingJobResult(
+    indexingJobId: string,
+    result: IndexingJobResult
+  ): Promise<StoreResult<IndexingJob>>;
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -64,18 +70,24 @@ export function createHttpCorgiStore(
   });
 
   return {
-    listPendingJobs: () =>
-      call('/jobs?status=pending', { method: 'GET' }, (body) => jobListResponseSchema.parse(body)),
     getJob: (jobId) =>
       call(`/jobs/${encodeURIComponent(jobId)}`, { method: 'GET' }, (body) =>
+        jobDetailSchema.parse(body)
+      ),
+    listPendingIndexingJobs: () =>
+      call('/indexing-jobs?status=pending', { method: 'GET' }, (body) =>
+        indexingJobListResponseSchema.parse(body)
+      ),
+    getIndexingJob: (indexingJobId) =>
+      call(`/indexing-jobs/${encodeURIComponent(indexingJobId)}`, { method: 'GET' }, (body) =>
         indexingJobSchema.parse(body)
       ),
-    claimJob: (jobId) =>
-      call(`/jobs/${encodeURIComponent(jobId)}/claim`, post(), (body) =>
-        claimedJobSchema.parse(body)
+    claimIndexingJob: (indexingJobId) =>
+      call(`/indexing-jobs/${encodeURIComponent(indexingJobId)}/claim`, post(), (body) =>
+        claimedIndexingJobSchema.parse(body)
       ),
-    recordResult: (jobId, result) =>
-      call(`/jobs/${encodeURIComponent(jobId)}/result`, post(result), (body) =>
+    recordIndexingJobResult: (indexingJobId, result) =>
+      call(`/indexing-jobs/${encodeURIComponent(indexingJobId)}/result`, post(result), (body) =>
         indexingJobSchema.parse(body)
       )
   };

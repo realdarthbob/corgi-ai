@@ -7,6 +7,51 @@ this to spot recurring patterns and to avoid re-proposing a rejected change; the
 Each entry records: date, change, finding (who caught it, where), root cause, and the outcome:
 `applied P<n> to <file>`, `rejected: <reason>` or `logged only`.
 
+## 2026-12-06 — multi-document-jobs
+
+- **Planner decided forks silently.** Human corrected the first plan three times: `JobBatch*`
+  names beside `Job*`, chat naming one document instead of the whole job, V002 with back-fill
+  when no database was deployed. Root cause: "flag rather than resolve" was buried and not part
+  of the delivered plan. Outcome: applied P1 (Decisions to confirm, first in the plan) to
+  `.claude/agents/corgi-planner.md`.
+- **Module logic as a loose function, duplicated.** Verifier REIMPLEMENT (4.2): `problemOf` in
+  `new-job-sheet.tsx` plus a copy in `MockJobsApi.create`; fixed as `JobFileRules`. Outcome:
+  rejected P2: too specific; skill text stays general and short.
+- **Limits spelled out instead of derived.** Verifier REIMPLEMENT twice (4.2): "10 MB", "one to
+  five" in UI and error text. Outcome: applied P3 to `.agents/skills/corgi-conventions/SKILL.md`
+  as one general line ("Use the constant, never a copy of its value"); human asked for a general
+  rule, not a limits-specific one.
+- **Critical comments dropped when code moved.** Reviewer (should-fix) `routes/jobs.ts`,
+  `services/job/job.service.ts`; fixed in code. Outcome: rejected P4.
+- **Coverage nearly lost deleting the documents route.** Tester restored per-type acceptance, the
+  full 415 message and `text/markdown` (recurs from remove-drizzle-orm P3). Root cause: only the
+  tester loads `corgi-testing`. Outcome: applied P5 to `corgi-api-impl.md`, `corgi-agent-impl.md`,
+  `corgi-web-impl.md`.
+- **Docs sweep missed a moved path and renamed parameters.** Reviewer: stale
+  `services/job.service.ts` in `corgi-architecture-verifier.md:59`; `jobId` parameters naming
+  indexing jobs (fixed in code). Outcome: rejected P6; rejected P9 (correcting the example path).
+- **Prescribed doc wording contradicted the change.** Reviewer (should-fix): "mocked until the
+  endpoints exist" after the endpoints were built; fixed. Outcome: rejected P7.
+- **Baseline test counts swapped.** Human/orchestrator: `tasks.md` had api and agent counts
+  reversed; fixed. Outcome: applied P8 to `openspec/config.yaml`.
+- **Skill text too verbose and implementation-specific.** Human, reviewing these proposals and
+  then the change's skill edits: docs tasks wrote method lists, reply formats, change history
+  ("`multi-document-jobs` edited V001") and wrong claims (API utils called classes/factories;
+  they are plain functions); proposals carried class-specific examples. Outcome: trimmed in
+  `corgi-agent-graph`, `corgi-api-route`, `corgi-architecture`, `corgi-planner.md`, plus
+  older change-history anecdotes in `corgi-planner.md`, `corgi-web-impl.md` and
+  `corgi-conventions`; applied a
+  one-line rule (patterns and conventions only) to `corgi-conventions` and
+  `corgi-self-correction`.
+- **Static-only class lint override copied per workspace.** Verifier gap: `packages/shared`
+  repeats `apps/web`'s `no-extraneous-class` override (recurs from add-web-console-ui P10, code
+  follow-up still open). Outcome: logged only; code follow-up to move it into
+  `packages/config/eslint.base.ts`.
+- **Logged only:** agent HTTP client tests not in the skills' test tables; a 105-column comment
+  after a rename (fixed); stale task numbers in `design.md` after re-sequencing (fixed); a
+  `metadata` file part silently ignored and `limits.files` counting every file part (open design
+  question); Known drift calls API utils `createX()` factories though they are plain functions.
+
 ## 2026-12-05 — add-web-console-ui
 
 - **Planned a shadcn style that no longer exists.** Orchestrator: design assumed `new-york`;

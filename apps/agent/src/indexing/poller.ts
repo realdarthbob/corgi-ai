@@ -2,7 +2,7 @@ import type { CorgiStore } from '@/indexing/store.ts';
 
 export interface PollerOptions {
   store: CorgiStore;
-  process: (jobId: string) => Promise<unknown>;
+  process: (indexingJobId: string) => Promise<unknown>;
   intervalMs: number;
   // A job younger than this is left for the conversation that submitted it.
   graceMs?: number;
@@ -15,8 +15,8 @@ export interface Poller {
 }
 
 // Ticks never overlap: the next one is scheduled only after the current one has finished, so a
-// slow document cannot stack up work. A refused claim is processJob's normal answer and needs
-// no handling here.
+// slow document cannot stack up work. A refused claim is processIndexingJob's normal answer and
+// needs no handling here.
 export function createPoller({
   store,
   process,
@@ -29,7 +29,7 @@ export function createPoller({
   let stopped = true;
 
   async function tick() {
-    const pending = await store.listPendingJobs();
+    const pending = await store.listPendingIndexingJobs();
     if (!pending.ok) {
       log(`Indexing poll skipped: job store ${pending.failure}`);
       return;

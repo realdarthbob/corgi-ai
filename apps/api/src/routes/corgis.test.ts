@@ -1,16 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EMBEDDING_DIMENSIONS, corgiListResponseSchema, type JobResult } from '@corgi-ai/shared';
+import {
+  EMBEDDING_DIMENSIONS,
+  corgiListResponseSchema,
+  type IndexingJobResult
+} from '@corgi-ai/shared';
 import { buildTestApp, seedSubmission, vectorOf } from '@/testing.ts';
 
 type Ctx = Parameters<typeof buildTestApp>[0];
 
 async function setup(t: Ctx) {
   const ctx = await buildTestApp(t);
-  const finish = async (result: JobResult) => {
-    const { jobId } = await seedSubmission(ctx.services, { text: 'x' });
-    await ctx.app.inject({ method: 'POST', url: `/api/v1/jobs/${jobId}/claim` });
-    await ctx.app.inject({ method: 'POST', url: `/api/v1/jobs/${jobId}/result`, payload: result });
+  const finish = async (result: IndexingJobResult) => {
+    const { indexingJobId } = await seedSubmission(ctx.services, { text: 'x' });
+    await ctx.app.inject({ method: 'POST', url: `/api/v1/indexing-jobs/${indexingJobId}/claim` });
+    await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/indexing-jobs/${indexingJobId}/result`,
+      payload: result
+    });
   };
   const list = async () => {
     const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/corgis' });

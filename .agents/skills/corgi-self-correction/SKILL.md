@@ -13,6 +13,9 @@ is made, because a wrong rule in a skill is read as instruction by every agent a
 `corgi-learner` runs steps 1–4 and returns proposals; it cannot edit files. The session that
 dispatched it runs steps 5–6.
 
+Skill and agent text states patterns and conventions in a line or two; never a change's file
+names, identifiers, behaviour or history, which live in the code, specs and `.agents/learnings.md`.
+
 ## 1. Collect the evidence
 
 From this change only:

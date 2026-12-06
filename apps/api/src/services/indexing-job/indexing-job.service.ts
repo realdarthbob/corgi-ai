@@ -1,28 +1,35 @@
-import type { ClaimedJob, IndexingJob, JobResult, JobStatus } from '@corgi-ai/shared';
+import type {
+  ClaimedIndexingJob,
+  IndexingJob,
+  IndexingJobResult,
+  IndexingJobStatus
+} from '@corgi-ai/shared';
 import type { DocumentDao } from '@/dao/document.dao.ts';
-import type { JobDao, JobTerminalState } from '@/dao/job.dao.ts';
+import type { IndexingJobDao, IndexingJobTerminalState } from '@/dao/indexing-job.dao.ts';
+import type { JobDao } from '@/dao/job.dao.ts';
 import type { TransactionRunner } from '@/dao/transaction-runner.ts';
 import type { CorgiService } from '@/services/corgi.service.ts';
 
 export type ClaimOutcome =
-  { kind: 'claimed'; job: ClaimedJob } | { kind: 'not_claimable' } | { kind: 'not_found' };
+  { kind: 'claimed'; job: ClaimedIndexingJob } | { kind: 'not_claimable' } | { kind: 'not_found' };
 
 export type ResultOutcome =
   | { kind: 'recorded' | 'already_recorded'; job: IndexingJob }
   | { kind: 'not_processing' }
   | { kind: 'not_found' };
 
-export interface JobService {
+export interface IndexingJobService {
   get(id: string): Promise<IndexingJob | null>;
-  list(query: { status: JobStatus; limit: number }): Promise<IndexingJob[]>;
+  list(query: { status: IndexingJobStatus; limit: number }): Promise<IndexingJob[]>;
   claim(id: string): Promise<ClaimOutcome>;
-  recordResult(id: string, result: JobResult): Promise<ResultOutcome>;
+  recordResult(id: string, result: IndexingJobResult): Promise<ResultOutcome>;
 }
 
-export interface JobServiceDeps {
+export interface IndexingJobServiceDeps {
   transactions: TransactionRunner;
-  jobs: JobDao;
+  indexingJobs: IndexingJobDao;
   documents: DocumentDao;
+  jobs: Pick<JobDao, 'notesForIndexingJob'>;
   corgis: Pick<CorgiService, 'upsertProfile'>;
   leaseSeconds: number;
   maxAttempts: number;
@@ -30,44 +37,46 @@ export interface JobServiceDeps {
 
 const NEVER_FINISHED = 'Processing never finished.';
 
-export function createJobService(deps: JobServiceDeps): JobService {
-  const { jobs, documents } = deps;
+export function createIndexingJobService(deps: IndexingJobServiceDeps): IndexingJobService {
+  const { indexingJobs, documents } = deps;
 
   return {
-    get: (id) => jobs.get(id),
+    get: (id) => indexingJobs.get(id),
 
     async list({ status, limit }) {
       // "pending" means claimable work, which is what the poller asks for. Expired leases at the
       // cap are not claimable, so the poll is where they get moved to failed.
       if (status === 'pending') {
-        await jobs.failExhaustedLeases({
+        await indexingJobs.failExhaustedLeases({
           maxAttempts: deps.maxAttempts,
           reason: NEVER_FINISHED
         });
-        return jobs.list({
+        return indexingJobs.list({
           filter: { kind: 'claimable', maxAttempts: deps.maxAttempts },
           limit
         });
       }
-      return jobs.list({ filter: { kind: 'status', status }, limit });
+      return indexingJobs.list({ filter: { kind: 'status', status }, limit });
     },
 
     async claim(id) {
-      const claimed = await jobs.claim(id, {
+      const claimed = await indexingJobs.claim(id, {
         leaseSeconds: deps.leaseSeconds,
         maxAttempts: deps.maxAttempts
       });
       if (!claimed) {
-        await jobs.failExhaustedLeases({
+        await indexingJobs.failExhaustedLeases({
           maxAttempts: deps.maxAttempts,
           reason: NEVER_FINISHED,
           id
         });
-        return { kind: (await jobs.get(id)) ? 'not_claimable' : 'not_found' };
+        return { kind: (await indexingJobs.get(id)) ? 'not_claimable' : 'not_found' };
       }
 
       const doc = await documents.get(claimed.documentId);
       if (!doc) throw new Error('Claimed job has no document');
+      const batchNotes = await deps.jobs.notesForIndexingJob(claimed.id);
+      const notes = [batchNotes?.jobNotes, batchNotes?.hint].filter((note) => note).join('\n\n');
       return {
         kind: 'claimed',
         job: {
@@ -75,7 +84,7 @@ export function createJobService(deps: JobServiceDeps): JobService {
           documentId: doc.id,
           filename: doc.filename,
           mimeType: doc.mimeType,
-          notes: doc.notes,
+          notes: notes === '' ? null : notes,
           contentBase64: doc.content.toString('base64'),
           attempts: claimed.attempts
         }
@@ -85,7 +94,7 @@ export function createJobService(deps: JobServiceDeps): JobService {
     // One transaction: any failure rolls the corgi, chunks, document link and job state all back.
     recordResult: (id, result) =>
       deps.transactions.run(async (tx): Promise<ResultOutcome> => {
-        const job = await tx.jobs.lockForResult(id);
+        const job = await tx.indexingJobs.lockForResult(id);
         if (!job) return { kind: 'not_found' };
         if (job.status === 'succeeded') return { kind: 'already_recorded', job };
         if (job.status !== 'processing') return { kind: 'not_processing' };
@@ -101,7 +110,7 @@ export function createJobService(deps: JobServiceDeps): JobService {
             corgiId: corgi.id,
             parsed: result.parsed
           });
-          const finished = await tx.jobs.finish(id, {
+          const finished = await tx.indexingJobs.finish(id, {
             status: 'succeeded',
             outcome: 'accepted',
             reason: null,
@@ -110,11 +119,11 @@ export function createJobService(deps: JobServiceDeps): JobService {
           return { kind: 'recorded', job: finished };
         }
 
-        const terminal: JobTerminalState =
+        const terminal: IndexingJobTerminalState =
           result.kind === 'rejected'
             ? { status: 'succeeded', outcome: 'rejected', reason: result.reason }
             : { status: 'failed', outcome: null, reason: result.reason };
-        return { kind: 'recorded', job: await tx.jobs.finish(id, terminal) };
+        return { kind: 'recorded', job: await tx.indexingJobs.finish(id, terminal) };
       })
   };
 }

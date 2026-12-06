@@ -1,11 +1,13 @@
 import type { Queryable } from '@/db/queryable.ts';
 import { createCorgiDao, type CorgiDao } from '@/dao/corgi.dao.ts';
 import { createDocumentDao, type DocumentDao } from '@/dao/document.dao.ts';
-import { createJobDao, type JobDao } from '@/dao/job.dao.ts';
+import { createIndexingJobDao, type IndexingJobDao } from '@/dao/indexing-job.dao.ts';
+import { PgJobDao, type JobDao } from '@/dao/job.dao.ts';
 
 export interface TransactionDaos {
   corgis: CorgiDao;
   documents: DocumentDao;
+  indexingJobs: IndexingJobDao;
   jobs: JobDao;
 }
 
@@ -22,7 +24,12 @@ export interface ClientPool {
 }
 
 export function daosOver(q: Queryable): TransactionDaos {
-  return { corgis: createCorgiDao(q), documents: createDocumentDao(q), jobs: createJobDao(q) };
+  return {
+    corgis: createCorgiDao(q),
+    documents: createDocumentDao(q),
+    indexingJobs: createIndexingJobDao(q),
+    jobs: new PgJobDao(q)
+  };
 }
 
 export function createPgTransactionRunner(pool: ClientPool): TransactionRunner {

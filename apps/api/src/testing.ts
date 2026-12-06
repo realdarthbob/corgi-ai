@@ -6,8 +6,8 @@ import Fastify from 'fastify';
 import { initApi, type ApiDeps } from '@/api.ts';
 import { daosOver, type TransactionRunner } from '@/dao/transaction-runner.ts';
 import { createCorgiService } from '@/services/corgi.service.ts';
-import { createDocumentService } from '@/services/document.service.ts';
-import { createJobService } from '@/services/job.service.ts';
+import { createIndexingJobService } from '@/services/indexing-job/indexing-job.service.ts';
+import { DefaultJobService } from '@/services/job/job.service.ts';
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url));
 
@@ -26,8 +26,8 @@ export async function createTestDatabase(t: { after: (fn: () => Promise<void>) =
 
 const unused = () => Promise.reject(new Error('service not available in this test'));
 export const inertDeps: Omit<ApiDeps, 'database'> = {
-  documents: { submit: unused },
-  jobs: { get: unused, list: unused, claim: unused, recordResult: unused },
+  jobs: { submit: unused, list: unused, get: unused },
+  indexingJobs: { get: unused, list: unused, claim: unused, recordResult: unused },
   corgis: { list: unused, upsertProfile: unused }
 };
 
@@ -40,11 +40,12 @@ export function createTestServices(client: PGlite) {
   const transactions = createPgliteTransactionRunner(client);
   const corgis = createCorgiService({ corgis: daos.corgis });
   return {
-    documents: createDocumentService({ transactions }),
-    jobs: createJobService({
+    jobs: new DefaultJobService(transactions, daos.jobs, 3),
+    indexingJobs: createIndexingJobService({
       transactions,
-      jobs: daos.jobs,
+      indexingJobs: daos.indexingJobs,
       documents: daos.documents,
+      jobs: daos.jobs,
       corgis,
       leaseSeconds: 900,
       maxAttempts: 3
@@ -94,12 +95,23 @@ export async function seedSubmission(
   services: ReturnType<typeof createTestServices>,
   options: { text?: string; notes?: string | null } = {}
 ) {
-  const outcome = await services.documents.submit({
-    filename: 'a.txt',
-    declaredMimeType: 'text/plain',
-    content: Buffer.from(options.text ?? 'Biscuit is a Pembroke corgi.'),
-    notes: options.notes ?? null
+  const outcome = await services.jobs.submit({
+    metadata: { name: null, notes: null, hints: [options.notes ?? null] },
+    files: [
+      {
+        filename: 'a.txt',
+        declaredMimeType: 'text/plain',
+        content: Buffer.from(options.text ?? 'Biscuit is a Pembroke corgi.')
+      }
+    ]
   });
   if (outcome.kind !== 'submitted') throw new Error(`Seeding failed: ${outcome.kind}`);
-  return outcome.ids;
+  const { jobId, documentIds } = outcome.response;
+  const detail = await services.jobs.get(jobId);
+  const documentId = documentIds[0];
+  const indexingJobId = detail?.documents[0]?.indexingJobId;
+  if (documentId === undefined || indexingJobId === undefined) {
+    throw new Error('Seeding returned no document');
+  }
+  return { jobId, documentId, indexingJobId };
 }

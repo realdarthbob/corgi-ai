@@ -5,10 +5,11 @@ import { CORGI_JOB_ID_KEY, type IndexingResult } from '@corgi-ai/shared';
 import { INDEXING_REPLY } from '@/constants.ts';
 import {
   isPermanentReason,
-  processJob,
-  resultOfFinishedJob,
+  processIndexingJob,
+  resultOfFinishedIndexingJob,
+  type DocumentResult,
   type IndexingDeps,
-  type ProcessedJob
+  type ProcessedIndexingJob
 } from '@/indexing/process-job.ts';
 import type { IndexingState } from '@/subgraphs/indexing/state.ts';
 
@@ -33,14 +34,13 @@ export const hasJob: ConditionalEdgeRouter<{
   Nodes: 'process' | 'noDocument';
 }> = (state) => (state.jobId === undefined ? 'noDocument' : 'process');
 
-// indexingResult is checkpointed and has no jobId to report here, so it is cleared rather than
-// left from an earlier turn.
+// indexingResults is checkpointed, so it is cleared rather than left from an earlier turn.
 export const noDocument: GraphNode<typeof IndexingState> = () => ({
-  indexingResult: undefined,
+  indexingResults: [],
   messages: [new AIMessage(INDEXING_REPLY.NO_DOCUMENT)]
 });
 
-const replyFor = (result: IndexingResult, name?: string, exhausted = false): string => {
+const replyFor = (result: DocumentResult, name?: string, exhausted = false): string => {
   if (result.status === 'failed') {
     if (isPermanentReason(result.reason)) {
       return `I could not store this document. ${result.reason ?? ''} Trying again will not change that.`;
@@ -59,14 +59,14 @@ const replyFor = (result: IndexingResult, name?: string, exhausted = false): str
 };
 
 interface Outcome {
-  result?: IndexingResult;
+  result?: DocumentResult;
   reply: string;
 }
 
 async function settle(
   model: BaseChatModel,
   deps: IndexingDeps,
-  processed: ProcessedJob,
+  processed: ProcessedIndexingJob,
   retried = false
 ): Promise<Outcome> {
   if (processed.kind === 'finished') {
@@ -78,31 +78,31 @@ async function settle(
 async function afterRefusedClaim(
   model: BaseChatModel,
   deps: IndexingDeps,
-  processed: Extract<ProcessedJob, { kind: 'not_claimed' }>,
+  processed: Extract<ProcessedIndexingJob, { kind: 'not_claimed' }>,
   retried: boolean
 ): Promise<Outcome> {
-  const { jobId, failure } = processed;
+  const { indexingJobId, failure } = processed;
   if (failure === 'unavailable') {
     return {
-      result: { jobId, status: 'failed', reason: INDEXING_REPLY.FAILED },
+      result: { indexingJobId, status: 'failed', reason: INDEXING_REPLY.FAILED },
       reply: INDEXING_REPLY.FAILED
     };
   }
   if (failure === 'not_found') return { reply: INDEXING_REPLY.UNKNOWN_JOB };
 
-  const existing = await deps.store.getJob(jobId);
+  const existing = await deps.store.getIndexingJob(indexingJobId);
   if (!existing.ok) {
     return {
-      result: { jobId, status: 'failed', reason: INDEXING_REPLY.FAILED },
+      result: { indexingJobId, status: 'failed', reason: INDEXING_REPLY.FAILED },
       reply: INDEXING_REPLY.FAILED
     };
   }
-  const result = resultOfFinishedJob(existing.value);
+  const result = resultOfFinishedIndexingJob(existing.value);
   if (result === undefined) return { reply: INDEXING_REPLY.IN_PROGRESS };
   if (result.status === 'failed' && !retried) {
     // A failed job under the attempt cap is claimable, so the refusal may have come from another
     // processor that has since recorded a transient failure; claim once more before calling it final.
-    return settle(model, deps, await processJob(model, deps, jobId), true);
+    return settle(model, deps, await processIndexingJob(model, deps, indexingJobId), true);
   }
   return {
     result,
@@ -110,7 +110,7 @@ async function afterRefusedClaim(
   };
 }
 
-export const processDocument = (
+export const processSubmittedJob = (
   model: BaseChatModel,
   deps: IndexingDeps
 ): GraphNode<typeof IndexingState> => {
@@ -118,9 +118,22 @@ export const processDocument = (
     const jobId = state.jobId;
     if (jobId === undefined) return noDocument(state, {});
 
-    const processed = await processJob(model, deps, jobId);
-    const { result, reply } = await settle(model, deps, processed);
+    const job = await deps.store.getJob(jobId);
+    if (!job.ok) {
+      const reply =
+        job.failure === 'not_found' ? INDEXING_REPLY.UNKNOWN_JOB : INDEXING_REPLY.JOB_UNREADABLE;
+      return { indexingResults: [], messages: [new AIMessage(reply)] };
+    }
 
-    return { indexingResult: result, messages: [new AIMessage(reply)] };
+    const lines: string[] = [];
+    const indexingResults: IndexingResult[] = [];
+    for (const document of job.value.documents) {
+      const processed = await processIndexingJob(model, deps, document.indexingJobId);
+      const { result, reply } = await settle(model, deps, processed);
+      lines.push(`${document.filename}: ${reply}`);
+      if (result !== undefined) indexingResults.push({ jobId, ...result });
+    }
+
+    return { indexingResults, messages: [new AIMessage(lines.join('\n'))] };
   };
 };

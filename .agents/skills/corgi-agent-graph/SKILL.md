@@ -110,7 +110,7 @@ src/agent.ts                     the registered instance: runtime deps plus a ch
 src/runtime.ts                   model, CorgiStore and Embedder built from env
 src/constants.ts                 routing keys and other constants
 src/prompts/<area>.ts            model prompts, one file per area (router.ts, indexing.ts)
-src/indexing/                    processJob, CorgiStore (HTTP), Voyage Embedder, chunking, tokens, poller
+src/indexing/                    processIndexingJob, CorgiStore (HTTP), Voyage Embedder, chunking, tokens, poller
 src/subgraphs/<name>/state.ts    the subgraph's Zod shape and StateSchema
 src/subgraphs/<name>/nodes.ts    its nodes, one exported function each
 src/subgraphs/<name>/index.ts    its factory
@@ -158,17 +158,16 @@ initiative, and wrap the same client when it does.
 
 ## The injected store and one pipeline for two triggers
 
-`src/indexing/store.ts` defines the narrow `CorgiStore` (`listPendingJobs`, `getJob`, `claimJob`,
-`recordResult`) and `createHttpCorgiStore(baseUrl, fetch?)` over the API's `/api/v1/jobs`
-endpoints. Every method returns `{ ok: true, value } | { ok: false, failure }` with `failure` one
+`src/indexing/store.ts` defines the narrow `CorgiStore` and `createHttpCorgiStore(baseUrl, fetch?)`
+over the API's endpoints. Every method returns `{ ok: true, value } | { ok: false, failure }` with `failure` one
 of `conflict` (409, a normal "someone else has it"), `not_found` (404) or `unavailable` (any other
 status, a connection error or a body that fails the shared Zod schema) — it never throws. Both
 directions use the schemas from `@corgi-ai/shared`.
 
-`processJob(model, { store, embedder }, jobId)` in `src/indexing/process-job.ts` is the single
-pipeline: claim, parse, classify, extract, chunk, embed, record. The chat node and the poller both call
-it, so there is one code path. Failure reasons recorded on a job and shown to a user are fixed
-strings; never put an `err.message` in one, since it can carry keys or connection strings.
+`processIndexingJob(model, { store, embedder }, indexingJobId)` in `src/indexing/process-job.ts` is
+the single pipeline for one document: claim, parse, classify, extract, chunk, embed, record. The
+chat branch and the poller both call it, so there is one code path. Failure reasons recorded on a
+job and shown to a user are fixed strings; never put an `err.message` in one, since it can carry keys or connection strings.
 
 **Parse step.** The claim carries the original file (`contentBase64`, `mimeType`) and Claude reads
 it first, with `PARSE_PROMPT` from `src/prompts/indexing.ts`. A PDF goes as a LangChain standard
@@ -193,7 +192,7 @@ reports `finish_reason: 'length'` in `response_metadata` is read the same way). 
 Markdown), embed, malformed result and unexpected error each have their own, so a stored reason says
 which step failed.
 
-**The store's reply is the truth.** `processJob` reports the outcome `recordResult` returned, not the one
+**The store's reply is the truth.** `processIndexingJob` reports the outcome `recordIndexingJobResult` returned, not the one
 it computed: another processor may have recorded first, and a stored rejection must never be reported as
 an acceptance. Every `CorgiStore` request aborts after `STORE_TIMEOUT_MS` (a timeout is `unavailable`),
 beside the embedder's `VOYAGE_TIMEOUT_MS`; the Voyage embedder also refuses a response whose indices are
@@ -220,13 +219,15 @@ its heading path (`Biscuit › Vaccinations › Rabies`) and the prefix counts a
 `EMBEDDING_DIMENSIONS` (1024), batching within 1000 inputs and a token budget below Voyage's 320K,
 and ordering vectors by `index`. Non-2xx and connection failures throw `EmbeddingError` with a
 fixed-string `kind` (`unauthorized`, `rate_limited`, `rejected`, `unavailable`, `bad_response`);
-`processJob` turns any of them into the fixed embed failure reason. Tests inject `fetch`.
+`processIndexingJob` turns any of them into the fixed embed failure reason. Tests inject `fetch`.
 
 **Job-id handoff.** A conversation names its job on the **latest human message only**: in the
 `additional_kwargs` field `CORGI_JOB_ID_KEY` (exported by `@corgi-ai/shared`, so web and agent agree
 without importing each other), or as `job id: <uuid>` in the text, UUID only so "Great job: thanks"
-yields nothing. An id in an earlier message is ignored, and a turn with none clears the previous
-`indexingResult`.
+yields nothing. An id in an earlier message is ignored.
+
+A state field each run replaces is a plain field (a last-value channel), not a `ReducedValue`:
+returning `[]` to a merging reducer does not clear it.
 
 Test it with `FakeStructuredModel` / `structuredAnswers` from `src/indexing/testing.ts` (one response per
 structured call, in order: router, parser, classifier, extractor), plus `fakeStore` / `fakeEmbedder`.
@@ -247,8 +248,8 @@ failures keep `INDEXING_REPLY.FAILED`.
 
 ## The poller
 
-`createPoller({ store, process, intervalMs, graceMs, log })` in `src/indexing/poller.ts` lists pending jobs
-and runs `process` on each. Ticks are scheduled with `setTimeout` after the previous one finishes,
+`createPoller({ store, process, intervalMs, graceMs, log })` in `src/indexing/poller.ts` lists pending indexing
+jobs and runs `process` on each. Ticks are scheduled with `setTimeout` after the previous one finishes,
 so they never overlap; the timer is `unref`'d; `stop()` clears it and waits for the job in flight.
 A job younger than `INDEXING_POLL_GRACE_MS` (by `createdAt`) is skipped, so a job submitted from a
 conversation is left to the run that submitted it; one nobody asks for is picked up once the grace

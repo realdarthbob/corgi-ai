@@ -21,17 +21,20 @@ Request and response shapes used by both the API and the web app are Zod schemas
 `packages/shared`, with types derived via `z.infer` — never hand-written interfaces, and never
 duplicated on both sides.
 
-In `packages/shared/src/document.ts`:
+In `packages/shared/src/corgi.ts`:
 
 ```ts
 import { z } from 'zod';
 
-export const uploadDocumentResponseSchema = z.object({
-  documentId: z.uuid(),
-  status: z.enum(['accepted', 'rejected'])
+export const corgiListItemSchema = corgiProfileSchema.extend({
+  id: z.string().min(1),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime()
 });
 
-export type UploadDocumentResponse = z.infer<typeof uploadDocumentResponseSchema>;
+export const corgiListResponseSchema = z.array(corgiListItemSchema);
+
+export type CorgiListResponse = z.infer<typeof corgiListResponseSchema>;
 ```
 
 Re-export it from `packages/shared/src/index.ts` (relative import, explicit extension). Keep
@@ -45,22 +48,20 @@ lets the tests run with no database:
 
 ```ts
 import type { FastifyInstance } from 'fastify';
-import type { UploadDocumentResponse } from '@corgi-ai/shared';
+import type { CorgiListResponse } from '@corgi-ai/shared';
+import type { CorgiService } from '@/services/corgi.service.ts';
+import { useSafeErrorHandler } from '@/utils/errors.ts';
 
-export interface DocumentService {
-  save(bytes: Buffer, name: string): Promise<string>;
+export interface CorgiRouteOptions {
+  service: CorgiService;
 }
 
-export interface DocumentRouteOptions {
-  service: DocumentService;
-}
+export async function corgiRoutes(app: FastifyInstance, options: CorgiRouteOptions) {
+  useSafeErrorHandler(app);
 
-export async function documentRoutes(app: FastifyInstance, options: DocumentRouteOptions) {
-  app.post('/', async (request, reply) => {
-    const body = uploadDocumentRequestSchema.parse(request.body);
-    const documentId = await options.service.save(body.bytes, body.name);
-    const payload: UploadDocumentResponse = { documentId, status: 'accepted' };
-    return reply.code(201).send(payload);
+  app.get('/', async (_request, reply) => {
+    const payload: CorgiListResponse = await options.service.list();
+    return reply.send(payload);
   });
 }
 ```
@@ -78,7 +79,7 @@ export async function documentRoutes(app: FastifyInstance, options: DocumentRout
 In `apps/api/src/api.ts`, under the versioned prefix, passing its dependencies through:
 
 ```ts
-await app.register(documentRoutes, { prefix: '/api/v1/documents', service: deps.documents });
+await app.register(corgiRoutes, { prefix: '/api/v1/corgis', service: deps.corgis });
 ```
 
 Add the new collaborator to `ApiDeps` in the same file. The real implementation is constructed
@@ -93,27 +94,37 @@ and touches the network. Register an `onClose` hook if it holds a resource.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Fastify from 'fastify';
-import { initApi } from '@/api.ts';
+import { corgiListResponseSchema, type CorgiListItem } from '@corgi-ai/shared';
+import { initApi, type ApiDeps } from '@/api.ts';
+import { fake } from '@/fake.ts';
+import type { CorgiService } from '@/services/corgi.service.ts';
+import { inertDeps } from '@/testing.ts';
 
-const service: DocumentService = { save: () => Promise.resolve('doc-1') };
+const biscuit: CorgiListItem = {
+  id: 'corgi-1',
+  name: 'Biscuit',
+  breed: 'pembroke',
+  birthDate: null,
+  description: '',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z'
+};
+const service = fake<CorgiService>({ list: () => Promise.resolve([biscuit]) });
 
 async function buildApp(overrides: Partial<ApiDeps> = {}) {
   const app = Fastify();
-  await initApi(app, { database: reachable, documents: service, ...overrides });
+  await initApi(app, { database: reachable, ...inertDeps, corgis: service, ...overrides });
   return app;
 }
 
-test('POST /api/v1/documents accepts a document', async (t) => {
+test('GET /api/v1/corgis lists the stored corgis', async (t) => {
   const app = await buildApp();
   t.after(() => app.close());
 
-  const res = await app.inject({ method: 'POST', url: '/api/v1/documents', payload });
+  const res = await app.inject({ method: 'GET', url: '/api/v1/corgis' });
 
-  assert.equal(res.statusCode, 201);
-  assert.deepEqual(uploadDocumentResponseSchema.parse(res.json()), {
-    documentId: 'doc-1',
-    status: 'accepted'
-  });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(corgiListResponseSchema.parse(res.json()), [biscuit]);
 });
 ```
 
@@ -186,8 +197,7 @@ src/services/   classes: business rules and transaction boundaries. One folder p
                 types, no database handle, no SQL.
 src/dao/        classes: the only code that runs SQL (*.dao.ts), plus the
                 TransactionRunner. No HTTP, no rules.
-src/utils/      classes with static methods: MIME resolution (mime.ts), name normalisation (names.ts),
-                safe error replies (errors.ts). Import no other layer.
+src/utils/      stateless helpers, classes with static methods. Import no other layer.
 src/db/         infrastructure: pg client, Queryable interface, schemas/<table>.ts.
 ```
 
@@ -198,9 +208,9 @@ src/services/
   job/
     job.service.ts        # JobService interface + the class implementing it
     job.service.test.ts
-  document/
-    document.service.ts
-    document.service.test.ts
+  indexing-job/
+    indexing-job.service.ts
+    indexing-job.service.test.ts
 ```
 
 A new service gets its own folder with its class and its test; anything private to that service
@@ -227,7 +237,7 @@ utils import none of the layers. A violation fails `npm run lint`.
     constructor(private readonly db: Queryable) {}
 
     async get(id: string) {
-      const { rows } = await this.db.query('SELECT * FROM indexing_jobs WHERE id = $1', [id]);
+      const { rows } = await this.db.query('SELECT * FROM jobs WHERE id = $1', [id]);
       const row = rows[0];
       return row === undefined ? undefined : toJob(jobRowSchema.parse(row));
     }
@@ -241,9 +251,8 @@ utils import none of the layers. A violation fails `npm run lint`.
   }
   ```
 
-  Utils are classes with `static` methods (`MimeTypes.resolve(filename, declared)`), since they
-  hold no state. Fastify route plugins and handlers stay functions — that is Fastify's plugin
-  contract — as do entrypoints (`index.ts`).
+  Utils are classes with `static` methods, since they hold no state. Fastify route plugins and
+  handlers stay functions — that is Fastify's plugin contract — as do entrypoints (`index.ts`).
 - **Only DAOs touch the database.** No SQL and no `Queryable` outside `src/dao/` (and the
   infrastructure in `src/db/`). Services never receive a database handle. **DAOs** take a
   `Queryable` in their constructor, use parameterised SQL only (`$1`, never interpolated values),
@@ -261,12 +270,18 @@ utils import none of the layers. A violation fails `npm run lint`.
   (`UPDATE ... WHERE id = $1 AND <claimable> RETURNING`) and the corgi `coalesce` upsert. The
   service that owns the rule passes in its inputs (lease seconds); the DAO keeps one short
   comment naming the race, since that is a critical comment.
+- **The derived-value exception.** A value a list filters and pages by is computed in the DAO's
+  SQL, or `total` and the page would disagree; the service supplies its inputs.
 - **Errors.** Call `useSafeErrorHandler(app)` (`utils/errors.ts`) in every plugin: Fastify's
   default 500 body contains `error.message`, which can carry SQL or a connection string. Error
   bodies use the shared `{ error }` shape.
 - **Large bodies.** A result carries a 1024-float vector per chunk; raise `bodyLimit` on that
-  route rather than globally. Multipart uploads register `@fastify/multipart` inside the plugin
-  with explicit size limits (`MAX_FILE_BYTES`, owned by the document service).
+  route rather than globally.
+- **Multipart uploads** register `@fastify/multipart` inside the plugin with limits from the
+  shared constants, and drain every part before deciding anything. To report every bad file
+  rather than abort on the first oversized one, set `throwFileSizeLimit: false` with `fileSize`
+  one byte over the limit and let the service judge sizes; answer
+  `app.multipartErrors.FilesLimitError` with 400.
 - **Storing files.** `documents.content` is `bytea` (normalised to `Buffer` by the row schema,
   because PGlite returns `Uint8Array`). The API never parses a file; it checks type and size and
   stores the original.
@@ -280,10 +295,10 @@ utils import none of the layers. A violation fails `npm run lint`.
   `JOB_LEASE_SECONDS`. Use database `now()`, and in tests expire a lease by updating the column
   rather than sleeping.
 - **Bounded retries.** A `failed` job is claimable only while `attempts < JOB_MAX_ATTEMPTS`; the
-  job service supplies the cap and the DAO keeps it inside the single conditional `UPDATE`. The
+  `IndexingJobService` supplies the cap and the DAO keeps it inside the single conditional `UPDATE`. The
   claimable list orders `pending`, then `failed`, then expired-lease jobs, so retries never starve
   new work.
-- **One transaction for the terminal write.** `JobService.recordResult` locks the job row
+- **One transaction for the terminal write.** `IndexingJobService.recordResult` locks the indexing job row
   (`SELECT ... FOR UPDATE`) inside `TransactionRunner.run`, then writes corgi, chunks, parsed
   document and job state through the DAOs it was handed.
   A job already `succeeded` returns its stored result and writes nothing (idempotent per job id).
@@ -308,4 +323,5 @@ or for env-schema values; a util is covered through the service or route that us
 - **Routes**: `buildTestApp(t)` wires real DAOs and services over migrated PGlite and returns
   `{ app, client, services }`; drive with `app.inject` and assert on HTTP responses only, never
   by reading tables. Override one service with a rejecting fake for the error path (`inertDeps`
-  supplies services that fail loudly). `seedSubmission(services)` arranges a stored document and job.
+  supplies services that fail loudly). `seedSubmission(services)` arranges a stored job with one document and
+  its indexing job.

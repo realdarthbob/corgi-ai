@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button.tsx';
 import { Paging } from '@/lib/paging.ts';
 import { JobStatusFilterControl } from '@/modules/jobs/components/job-status-filter.tsx';
 import { JobsTable } from '@/modules/jobs/components/jobs-table.tsx';
+import { NewJobSheet } from '@/modules/jobs/components/new-job-sheet.tsx';
 import { useJobList } from '@/modules/jobs/hooks/use-job-list.ts';
 
 export function JobsPage() {
@@ -39,9 +40,12 @@ export function JobsPage() {
             setSearchParams(next);
           }}
         />
-        <Button variant="outline" onClick={reload}>
-          Refresh
-        </Button>
+        <div className="flex gap-2">
+          <NewJobSheet />
+          <Button variant="outline" onClick={reload}>
+            Refresh
+          </Button>
+        </div>
       </div>
       {loading && <p role="status">Loading jobs…</p>}
       {!loading && error !== undefined && <p role="alert">Could not load jobs.</p>}

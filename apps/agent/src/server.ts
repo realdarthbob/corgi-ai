@@ -3,7 +3,7 @@ import { StartServerSchema, startServer } from '@langchain/langgraph-api/server'
 import { fileURLToPath } from 'node:url';
 import { env } from '@/env.ts';
 import { createPoller } from '@/indexing/poller.ts';
-import { processJob } from '@/indexing/process-job.ts';
+import { processIndexingJob } from '@/indexing/process-job.ts';
 import { indexingDeps, model } from '@/runtime.ts';
 
 const { host, cleanup } = await startServer(
@@ -21,7 +21,7 @@ process.stdout.write(`Corgi agent listening on http://${host}\n`);
 
 const poller = createPoller({
   store: indexingDeps.store,
-  process: (jobId) => processJob(model, indexingDeps, jobId),
+  process: (indexingJobId) => processIndexingJob(model, indexingDeps, indexingJobId),
   intervalMs: env.INDEXING_POLL_INTERVAL_MS,
   graceMs: env.INDEXING_POLL_GRACE_MS,
   log: (message) => process.stderr.write(`${message}\n`)

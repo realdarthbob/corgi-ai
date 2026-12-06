@@ -1,4 +1,4 @@
-import type { JobStatus } from '@corgi-ai/shared';
+import type { IndexingJobStatus } from '@corgi-ai/shared';
 import { Badge } from '@/components/ui/badge.tsx';
 import type { RetryHint } from '@/modules/jobs/types.ts';
 
@@ -8,7 +8,7 @@ const labels: Record<RetryHint, string> = {
 };
 
 interface JobRetryHintProps {
-  status: JobStatus;
+  status: IndexingJobStatus;
   attempts: number;
   maxAttempts: number;
 }

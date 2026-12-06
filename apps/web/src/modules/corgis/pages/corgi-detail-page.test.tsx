@@ -128,31 +128,39 @@ test('shows a failure message without the error text when loading fails', async 
 test("a job detail's corgi link opens that corgi's page", async () => {
   const job: JobDetail = {
     id: 'job-1',
-    documentId: 'doc-1',
-    status: 'pending',
-    outcome: null,
-    reason: null,
-    corgiId: 'corgi-1',
-    attempts: 0,
+    name: null,
+    notes: null,
+    status: 'succeeded',
+    documentCount: 1,
+    succeededCount: 1,
     maxAttempts: 3,
     createdAt: '2026-11-01T10:00:00Z',
     updatedAt: '2026-11-01T10:05:00Z',
-    document: {
-      filename: 'record.pdf',
-      mimeType: 'application/pdf',
-      byteSize: 1024,
-      title: null,
-      documentKind: null,
-      documentDate: null,
-      notes: null,
-      submittedAt: '2026-11-01T09:59:00Z'
-    }
+    documents: [
+      {
+        documentId: 'doc-1',
+        indexingJobId: 'ij-1',
+        filename: 'record.pdf',
+        mimeType: 'application/pdf',
+        byteSize: 1024,
+        hint: null,
+        title: null,
+        documentKind: null,
+        documentDate: null,
+        submittedAt: '2026-11-01T09:59:00Z',
+        status: 'succeeded',
+        outcome: 'accepted',
+        reason: null,
+        corgiId: 'corgi-1',
+        attempts: 1
+      }
+    ]
   };
   renderApp('/jobs/job-1', {
-    jobsApi: { list: vi.fn(), get: vi.fn(() => Promise.resolve(job)) },
+    jobsApi: { list: vi.fn(), get: vi.fn(() => Promise.resolve(job)), create: vi.fn() },
     corgisApi: new MockCorgisApi([makeCorgi({ id: 'corgi-1', name: 'Waffles' })], 0)
   });
-  await screen.findByText('Document');
+  await screen.findByText('Documents');
 
   fireEvent.click(screen.getByRole('link', { name: 'corgi-1' }));
 

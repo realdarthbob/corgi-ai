@@ -35,8 +35,13 @@ test('a throw inside run rolls every write back and releases the client', async 
   const runner = createPgTransactionRunner(pool);
 
   await assert.rejects(
-    runner.run(async ({ documents, jobs }) => {
-      await jobs.insert(await documents.insert(document));
+    runner.run(async ({ documents, indexingJobs, jobs }) => {
+      const jobId = await jobs.insert({ name: null, notes: null });
+      await indexingJobs.insert({
+        documentId: await documents.insert(document),
+        jobId,
+        position: 0
+      });
       throw new Error('boom');
     }),
     /boom/
@@ -75,9 +80,10 @@ test('run commits every write when the callback returns', async (t) => {
   const { pool, released } = poolOver(client);
   const runner = createPgTransactionRunner(pool);
 
-  const documentId = await runner.run(async ({ documents, jobs }) => {
+  const documentId = await runner.run(async ({ documents, indexingJobs, jobs }) => {
+    const jobId = await jobs.insert({ name: null, notes: null });
     const id = await documents.insert(document);
-    await jobs.insert(id);
+    await indexingJobs.insert({ documentId: id, jobId, position: 0 });
     return id;
   });
 

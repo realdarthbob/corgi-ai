@@ -55,20 +55,16 @@ implementer that owns its workspace.
 
 If a plan moves, adds or removes a directory, changes how a layer is wired, introduces a
 dependency or alters a convention, it must include tasks to update **`AGENTS.md`** and the
-**affected skill** under `.agents/skills/`. `AGENTS.md` went stale once by describing deleted
-files; the skills will go stale the same way if plans treat them as someone else's problem.
+**affected skill** under `.agents/skills/`.
 
 A documentation task's verification sweeps the whole instruction surface, not just the files
 you expect to hold the old text: `grep -rn -i -e "<old phrasing>" -e "<variant>" AGENTS.md
 README.md .agents/skills/corgi-* .claude/agents openspec/config.yaml`, with one `-e` for every
-way the old rule or name is written (`add no comments`, `no comments in`) and one for every
-path the change deletes. `remove-drizzle-orm` grepped two locations for one phrasing and left
-six stale lines in three skills.
+way the old rule or name is written and one for every path the change deletes.
 
 Documentation written by an earlier task in the same change is part of that surface. When a
 later task changes wiring, a file's role or what is built, its documentation task names the
-earlier lines to revise. In `add-web-console-ui`, task 3.2 annotated `main.tsx`,
-`test-utils.tsx` and `app/` in the Repo layout, group 4 rewired them, and 4.4 left them stale.
+earlier lines to revise.
 
 ## Boundaries
 
@@ -78,19 +74,21 @@ earlier lines to revise. In `add-web-console-ui`, task 3.2 annotated `main.tsx`,
 - Your artifacts are part of the gate: run `npx prettier --write openspec/changes/<name>` before
   handing over, so `npm run check` does not fail on them.
 - Do not bump versions, create tags or run release scripts.
-- Flag rather than resolve: if two readings of the request lead to materially different plans,
-  state the assumption you chose and what the alternative would change.
 
 ## Deliver
 
 A plan the implementers can execute without re-deriving your reasoning:
 
-1. **Context** — why this change, what problem it solves.
-2. **Capability** — which OpenSpec capability is added or modified, and the change name.
-3. **Tasks** — ordered, each naming files, owner agent, and its verification command.
-4. **Documentation tasks** — `AGENTS.md` and skill updates, when the architecture moved.
-5. **Out of scope** — stated explicitly, so the implementers don't widen it.
-6. **Risks** — what could go wrong, and what you verified rather than assumed.
+1. **Decisions to confirm** — every point where two readings lead to materially different plans:
+   the reading you chose and what the other would change, for the human to confirm before tasks
+   are written. Include names that overlap existing concepts, how much of a behaviour is in
+   scope, and, for a schema change, whether a database has been deployed.
+2. **Context** — why this change, what problem it solves.
+3. **Capability** — which OpenSpec capability is added or modified, and the change name.
+4. **Tasks** — ordered, each naming files, owner agent, and its verification command.
+5. **Documentation tasks** — `AGENTS.md` and skill updates, when the architecture moved.
+6. **Out of scope** — stated explicitly, so the implementers don't widen it.
+7. **Risks** — what could go wrong, and what you verified rather than assumed.
 
 ## tools
 Must use grill-me skill for asking questions

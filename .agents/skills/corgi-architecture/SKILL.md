@@ -21,13 +21,15 @@ browser ──HTTP /api/v1/*──▶ apps/api   (Fastify, :3000) ──▶ Post
    │                           ▲
    └──Agent Server /agent──▶ apps/agent (LangGraph, :2024) ──▶ Postgres corgi_agent
                                │
-                               └──HTTP /api/v1/jobs/*── (the agent's only path to corgi_api)
+                               ├──HTTP GET /api/v1/jobs/:id────┐ (the agent's only paths
+                               └──HTTP /api/v1/indexing-jobs/*─┘  to corgi_api)
 ```
 
 - **Three processes, no shared code between apps.** Apps never import each other. The shared
-  contract lives in `packages/shared` (Zod schemas and types, free of `@langchain/*`).
-- **One database per app.** The API owns `corgi_api` (corgis, documents, indexing jobs, pgvector
-  chunks). The agent owns `corgi_agent` (threads and checkpoints). The agent reads and writes
+  contract lives in `packages/shared` (Zod schemas, types and the constants both apps
+  enforce; free of `@langchain/*`).
+- **One database per app.** The API owns `corgi_api` (corgis, jobs, documents, indexing jobs,
+  pgvector chunks). The agent owns `corgi_agent` (threads and checkpoints). The agent reads and writes
   `corgi_api` data **only through the API's HTTP endpoints**, never with a connection.
 - **All LangChain/LangGraph code lives in `apps/agent`.** The production API image is verified
   to contain no `@langchain/*`.
@@ -64,7 +66,7 @@ One direction only. Nothing skips a tier, nothing calls upward.
 | `routes/`   | One Fastify plugin per resource: Zod-validate input, call one service method, map its outcome to a status | Import a DAO or `@/db/*`; write SQL; hold a business rule |
 | `services/` | Classes with the business rules; return typed outcome unions (`{ kind: ... }`) | Import `fastify` or `@/db/*`; receive a `Database`/`Queryable`; write SQL |
 | `dao/`      | Classes that are **the only code that runs SQL**, plus the `TransactionRunner` | Hold a business rule; import `fastify`; return raw rows (parse them into shared domain types) |
-| `utils/`   | Classes with static methods (MIME, names, safe error replies)          | Import any tier                                                                          |
+| `utils/`   | Classes with static methods (names, safe error replies)                | Import any tier                                                                          |
 | `db/`       | Infrastructure: the `pg` client, the `Queryable` interface, hand-written row schemas | Hold queries or rules |
 
 - **No direct database access outside `dao/`.** Not in services, routes, utils or tests of
@@ -87,6 +89,8 @@ One direction only. Nothing skips a tier, nothing calls upward.
   connection and a raw `BEGIN` would interleave concurrent test statements.
 - **Atomic-SQL exception.** A rule that would race if split (the conditional job claim, the
   corgi `coalesce` upsert) stays as one statement in its DAO; the service supplies its inputs.
+- **Derived-value exception.** A value a list filters and pages by is computed in the DAO's SQL;
+  the service supplies its inputs.
 - **One folder per service:** `services/<name>/<name>.service.ts` beside
   `services/<name>/<name>.service.test.ts`, plus anything private to that service. No loose files
   in `services/`, no `index.ts` barrels.
@@ -99,12 +103,13 @@ The database is designed in SQL first; the TypeScript follows it by hand.
 
 1. Write the migration: plain SQL in `apps/api/migrations/`, named
    **`V<NNN>_<change_description>.sql`** — three-digit, zero-padded, consecutive, lowercase
-   snake_case: `V001_enable_pgvector.sql`, `V002_create_corgis.sql`.
-2. Apply it by hand, in version order: `psql "$DATABASE_URL" -f apps/api/migrations/V002_create_corgis.sql`.
+   snake_case: `V001_initial_schema.sql`.
+2. Apply it by hand, in version order: `psql "$DATABASE_URL" -f apps/api/migrations/V001_initial_schema.sql`.
 3. Write or update the matching row schema in `src/db/schemas/<table>.ts`, then the DAO.
 
 - **No ORM, no migration tool, no codegen.** No generated snapshots or journals, no migration runner or tracking table in the app.
-- A migration is immutable once committed. A correction is a new `V<NNN+1>_...` file.
+- A migration is immutable once committed. A correction is a new `V<NNN+1>_...` file. Before
+  any database running it is deployed, the human may approve an edit in place.
 - Tests apply every file in `apps/api/migrations/`, in version order, to a fresh PGlite
   (`pglite.exec(sql)`), so DAO and route tests run against the real schema.
 
@@ -115,8 +120,8 @@ The database is designed in SQL first; the TypeScript follows it by hand.
   `agent.ts` and `server.ts` read `env` or construct real clients.
 - **The root graph routes by intent** into subgraphs (`subgraphs/<name>/`: factory, nodes,
   state). Subgraph-private state is not part of the shared contract.
-- **One indexing pipeline.** `processJob` in `src/indexing/` is reached from both the chat branch
-  and the background poller; nothing reimplements its steps.
+- **One indexing pipeline.** `processIndexingJob` in `src/indexing/` is reached from both the chat
+  branch and the background poller; nothing reimplements its steps.
 - **Collaborators are classes** behind interfaces: the API store client, the embedder, the
   poller. A deterministic pipeline calls an injected client, not a model-facing tool.
 - Prompts live in `src/prompts/`, constants in `src/constants.ts` (`as const`).
@@ -169,7 +174,7 @@ apps/
       db/               client.ts (pg.Pool), queryable.ts (Queryable), schemas/<table>.ts (Zod rows)
       dao/              <name>.dao.ts (+ test), transaction-runner.ts (TransactionRunner, daosOver)
       services/         <name>/<name>.service.ts + <name>.service.test.ts
-      utils/            mime.ts, names.ts, errors.ts
+      utils/            names.ts, errors.ts
       routes/           <resource>.ts + <resource>.test.ts, one plugin per resource
   agent/
     src/
@@ -180,7 +185,7 @@ apps/
       agent.ts          the registered `corgi` instance
       constants.ts      routing keys, chunk sizes, timeouts, fixed replies
       prompts/          every model prompt
-      indexing/         store client, embedder, chunker, tokens, processJob, poller, test fakes
+      indexing/         store client, embedder, chunker, tokens, processIndexingJob, poller, test fakes
       subgraphs/<name>/ index.ts (factory), nodes.ts, state.ts
       persistence/      Postgres thread saver (not yet wired in)
   web/                  React + Vite; vite.config.ts proxies /api and /agent
@@ -195,7 +200,7 @@ apps/
       lib/              utils.ts (cn) and other shared helpers
       modules/<name>/   one feature each: api/, hooks/, components/, pages/, types.ts, test-fixtures.ts
 packages/
-  shared/               Zod contract shared by the apps, incl. the agent state contract
+  shared/               Zod contract and constants shared by the apps, incl. the agent state contract
   config/               tsconfig.base.json + eslint.base.ts
 infrastructure/         API Dockerfile, Postgres init (creates corgi_api and corgi_agent)
 openspec/               specs/ settled capabilities, changes/ in-flight ones
@@ -209,8 +214,9 @@ are updated in the same change.
 The code predates these rules in the following places. Don't copy them, and don't fix them
 outside a task that is that fix:
 
-- API DAOs, services, utils and the `TransactionRunner` are `createX()` factories, not classes.
-- `apps/api/src/services/` is flat (`job.service.ts` beside `job.service.test.ts`).
+- Most API DAOs and services and the `TransactionRunner` are `createX()` factories, not classes;
+  API utils are plain functions.
+- `services/corgi.service.ts` is not in its own folder.
 - Agent collaborators in `src/indexing/` are factory-based.
 - The agent's Postgres thread persistence and the dev Docker Compose stack are specified in
   `openspec/specs/` but not built. Retrieval/search and the chat UI do not exist.

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_FILES_PER_JOB, MAX_JOB_NAME_LENGTH, MAX_NOTE_LENGTH } from './files.ts';
 
 // Fixed by the pgvector column type and the embedding provider; changing it needs a migration
 // and a re-embed of every chunk.
@@ -15,8 +16,8 @@ export const documentKindSchema = z.enum([
   'other'
 ]);
 
-export const jobStatusSchema = z.enum(['pending', 'processing', 'succeeded', 'failed']);
-export const jobOutcomeSchema = z.enum(['accepted', 'rejected']);
+export const indexingJobStatusSchema = z.enum(['pending', 'processing', 'succeeded', 'failed']);
+export const indexingJobOutcomeSchema = z.enum(['accepted', 'rejected']);
 
 export const corgiProfileSchema = z.object({
   name: z.string().trim().min(1),
@@ -33,16 +34,11 @@ export const corgiListItemSchema = corgiProfileSchema.extend({
 
 export const corgiListResponseSchema = z.array(corgiListItemSchema);
 
-export const documentSubmissionResponseSchema = z.object({
-  documentId: z.string().min(1),
-  jobId: z.string().min(1)
-});
-
 export const indexingJobSchema = z.object({
   id: z.string().min(1),
   documentId: z.string().min(1),
-  status: jobStatusSchema,
-  outcome: jobOutcomeSchema.nullable(),
+  status: indexingJobStatusSchema,
+  outcome: indexingJobOutcomeSchema.nullable(),
   reason: z.string().nullable(),
   corgiId: z.string().nullable(),
   attempts: z.number().int().nonnegative(),
@@ -50,7 +46,40 @@ export const indexingJobSchema = z.object({
   updatedAt: z.iso.datetime()
 });
 
-export const jobListResponseSchema = z.array(indexingJobSchema);
+export const indexingJobListResponseSchema = z.array(indexingJobSchema);
+
+export const jobStatusSchema = z.enum(['processing', 'succeeded', 'partially_completed', 'failed']);
+
+function optionalText(max: number) {
+  return z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((value) => (value === undefined || value === '' ? null : value));
+}
+
+export const jobSubmissionMetadataSchema = z.object({
+  name: optionalText(MAX_JOB_NAME_LENGTH),
+  notes: optionalText(MAX_NOTE_LENGTH),
+  hints: z.array(optionalText(MAX_NOTE_LENGTH)).max(MAX_FILES_PER_JOB).default([])
+});
+
+export const jobSubmissionResponseSchema = z.object({
+  jobId: z.string().min(1),
+  documentIds: z.array(z.string().min(1)).min(1).max(MAX_FILES_PER_JOB)
+});
+
+export const jobSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().nullable(),
+  notes: z.string().nullable(),
+  status: jobStatusSchema,
+  documentCount: z.number().int().min(1),
+  succeededCount: z.number().int().nonnegative(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime()
+});
 
 const pageMetaSchema = z.object({
   total: z.number().int().nonnegative(),
@@ -72,7 +101,7 @@ export const corgiListQuerySchema = pageQuerySchema.extend({
 });
 
 export const jobPageResponseSchema = pageMetaSchema.extend({
-  items: z.array(indexingJobSchema)
+  items: z.array(jobSchema)
 });
 
 export const corgiPageResponseSchema = pageMetaSchema.extend({
@@ -80,19 +109,26 @@ export const corgiPageResponseSchema = pageMetaSchema.extend({
 });
 
 export const jobDocumentSchema = z.object({
+  documentId: z.string().min(1),
+  indexingJobId: z.string().min(1),
   filename: z.string(),
   mimeType: z.string(),
   byteSize: z.number().int().nonnegative(),
+  hint: z.string().nullable(),
   title: z.string().nullable(),
   documentKind: documentKindSchema.nullable(),
   documentDate: z.iso.date().nullable(),
-  notes: z.string().nullable(),
-  submittedAt: z.iso.datetime()
+  submittedAt: z.iso.datetime(),
+  status: indexingJobStatusSchema,
+  outcome: indexingJobOutcomeSchema.nullable(),
+  reason: z.string().nullable(),
+  corgiId: z.string().nullable(),
+  attempts: z.number().int().nonnegative()
 });
 
-export const jobDetailSchema = indexingJobSchema.extend({
-  document: jobDocumentSchema,
-  maxAttempts: z.number().int().positive()
+export const jobDetailSchema = jobSchema.extend({
+  maxAttempts: z.number().int().positive(),
+  documents: z.array(jobDocumentSchema).min(1).max(MAX_FILES_PER_JOB)
 });
 
 export const corgiDetailSchema = corgiListItemSchema.extend({
@@ -101,7 +137,7 @@ export const corgiDetailSchema = corgiListItemSchema.extend({
 
 export const apiErrorResponseSchema = z.object({ error: z.string() });
 
-export const claimedJobSchema = z.object({
+export const claimedIndexingJobSchema = z.object({
   jobId: z.string().min(1),
   documentId: z.string().min(1),
   filename: z.string(),
@@ -126,7 +162,7 @@ export const documentChunkSchema = z.object({
   embedding: embeddingVectorSchema
 });
 
-export const jobResultSchema = z.discriminatedUnion('kind', [
+export const indexingJobResultSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('accepted'),
     corgi: corgiProfileSchema,
@@ -148,19 +184,22 @@ export const classifierOutputSchema = z.object({
 export type CorgiBreed = z.infer<typeof corgiBreedSchema>;
 export type DocumentKind = z.infer<typeof documentKindSchema>;
 export type ParsedDocument = z.infer<typeof parsedDocumentSchema>;
-export type JobStatus = z.infer<typeof jobStatusSchema>;
-export type JobOutcome = z.infer<typeof jobOutcomeSchema>;
+export type IndexingJobStatus = z.infer<typeof indexingJobStatusSchema>;
+export type IndexingJobOutcome = z.infer<typeof indexingJobOutcomeSchema>;
 export type CorgiProfile = z.infer<typeof corgiProfileSchema>;
 export type CorgiListItem = z.infer<typeof corgiListItemSchema>;
 export type CorgiListResponse = z.infer<typeof corgiListResponseSchema>;
-export type DocumentSubmissionResponse = z.infer<typeof documentSubmissionResponseSchema>;
 export type IndexingJob = z.infer<typeof indexingJobSchema>;
-export type JobListResponse = z.infer<typeof jobListResponseSchema>;
+export type IndexingJobListResponse = z.infer<typeof indexingJobListResponseSchema>;
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
-export type ClaimedJob = z.infer<typeof claimedJobSchema>;
+export type ClaimedIndexingJob = z.infer<typeof claimedIndexingJobSchema>;
 export type DocumentChunk = z.infer<typeof documentChunkSchema>;
-export type JobResult = z.infer<typeof jobResultSchema>;
+export type IndexingJobResult = z.infer<typeof indexingJobResultSchema>;
 export type ClassifierOutput = z.infer<typeof classifierOutputSchema>;
+export type JobStatus = z.infer<typeof jobStatusSchema>;
+export type Job = z.infer<typeof jobSchema>;
+export type JobSubmissionMetadata = z.infer<typeof jobSubmissionMetadataSchema>;
+export type JobSubmissionResponse = z.infer<typeof jobSubmissionResponseSchema>;
 export type JobListQuery = z.infer<typeof jobListQuerySchema>;
 export type CorgiListQuery = z.infer<typeof corgiListQuerySchema>;
 export type JobPageResponse = z.infer<typeof jobPageResponseSchema>;

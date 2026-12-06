@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { IndexingJob, JobResult } from '@corgi-ai/shared';
+import type { IndexingJob, IndexingJobResult } from '@corgi-ai/shared';
 import type { CorgiDao } from '@/dao/corgi.dao.ts';
 import type { DocumentDao } from '@/dao/document.dao.ts';
-import type { JobDao, JobTerminalState } from '@/dao/job.dao.ts';
+import type { IndexingJobDao, IndexingJobTerminalState } from '@/dao/indexing-job.dao.ts';
+import type { JobDao } from '@/dao/job.dao.ts';
 import type { TransactionRunner } from '@/dao/transaction-runner.ts';
 import { fake } from '@/fake.ts';
-import { createJobService } from '@/services/job.service.ts';
+import { createIndexingJobService } from '@/services/indexing-job/indexing-job.service.ts';
 
 const job = (overrides: Partial<IndexingJob> = {}): IndexingJob => ({
   id: 'job-1',
@@ -25,8 +26,8 @@ const txCorgis = fake<CorgiDao>({});
 
 function setup(locked: IndexingJob | null) {
   const writes: string[] = [];
-  const finished: JobTerminalState[] = [];
-  const jobs = fake<JobDao>({
+  const finished: IndexingJobTerminalState[] = [];
+  const jobs = fake<IndexingJobDao>({
     lockForResult: () => Promise.resolve(locked),
     finish: (_id, terminal) => {
       finished.push(terminal);
@@ -50,12 +51,13 @@ function setup(locked: IndexingJob | null) {
     }
   };
   const transactions: TransactionRunner = {
-    run: (fn) => fn({ jobs, documents, corgis: txCorgis })
+    run: (fn) => fn({ indexingJobs: jobs, documents, corgis: txCorgis, jobs: fake<JobDao>({}) })
   };
-  const service = createJobService({
+  const service = createIndexingJobService({
     transactions,
-    jobs: fake<JobDao>({}),
+    indexingJobs: fake<IndexingJobDao>({}),
     documents: fake<DocumentDao>({}),
+    jobs: fake<JobDao>({}),
     corgis,
     leaseSeconds: 900,
     maxAttempts: 3
@@ -63,7 +65,7 @@ function setup(locked: IndexingJob | null) {
   return { service, writes, finished };
 }
 
-const accepted: JobResult = {
+const accepted: IndexingJobResult = {
   kind: 'accepted',
   corgi: { name: 'Biscuit', breed: null, birthDate: null, description: '' },
   parsed: { markdown: '# x', title: null, documentKind: 'other', documentDate: null },
@@ -128,7 +130,7 @@ test('a failed result is failed with no outcome and writes no knowledge', async 
 
 test('the corgi is upserted through the transaction-bound corgi DAO', async () => {
   const seen: CorgiDao[] = [];
-  const jobs = fake<JobDao>({
+  const jobs = fake<IndexingJobDao>({
     lockForResult: () => Promise.resolve(job()),
     finish: () => Promise.resolve(job({ status: 'succeeded', outcome: 'accepted' }))
   });
@@ -142,10 +144,13 @@ test('the corgi is upserted through the transaction-bound corgi DAO', async () =
       return Promise.resolve({ id: 'corgi-1' });
     }
   };
-  const service = createJobService({
-    transactions: { run: (fn) => fn({ jobs, documents, corgis: txCorgis }) },
-    jobs: fake<JobDao>({}),
+  const service = createIndexingJobService({
+    transactions: {
+      run: (fn) => fn({ indexingJobs: jobs, documents, corgis: txCorgis, jobs: fake<JobDao>({}) })
+    },
+    indexingJobs: fake<IndexingJobDao>({}),
     documents: fake<DocumentDao>({}),
+    jobs: fake<JobDao>({}),
     corgis,
     leaseSeconds: 900,
     maxAttempts: 3
@@ -155,4 +160,50 @@ test('the corgi is upserted through the transaction-bound corgi DAO', async () =
 
   assert.deepEqual(seen, [txCorgis]);
   assert.equal(seen[0], txCorgis);
+});
+
+function claimService(notes: { jobNotes: string | null; hint: string | null }) {
+  return createIndexingJobService({
+    transactions: { run: () => Promise.reject(new Error('unused')) },
+    indexingJobs: fake<IndexingJobDao>({ claim: () => Promise.resolve(job()) }),
+    documents: fake<DocumentDao>({
+      get: () =>
+        Promise.resolve({
+          id: 'doc-1',
+          filename: 'a.txt',
+          mimeType: 'text/plain',
+          notes: notes.hint,
+          content: Buffer.from('x')
+        })
+    }),
+    jobs: fake<JobDao>({ notesForIndexingJob: () => Promise.resolve(notes) }),
+    corgis: { upsertProfile: () => Promise.reject(new Error('unused')) },
+    leaseSeconds: 900,
+    maxAttempts: 3
+  });
+}
+
+const claimedNotes = async (notes: { jobNotes: string | null; hint: string | null }) => {
+  const outcome = await claimService(notes).claim('job-1');
+  assert.equal(outcome.kind, 'claimed');
+  return outcome.job.notes;
+};
+
+test('a claim carries the job notes alone when the document has no hint', async () => {
+  assert.equal(await claimedNotes({ jobNotes: 'for all', hint: null }), 'for all');
+});
+
+test('a claim carries the hint alone when the job has no notes', async () => {
+  assert.equal(await claimedNotes({ jobNotes: null, hint: 'for this one' }), 'for this one');
+});
+
+test('a claim joins the job notes and the hint with a blank line', async () => {
+  assert.equal(
+    await claimedNotes({ jobNotes: 'for all', hint: 'for this one' }),
+    'for all\n\nfor this one'
+  );
+});
+
+test('a claim has null notes when there are neither job notes nor a hint', async () => {
+  assert.equal(await claimedNotes({ jobNotes: null, hint: null }), null);
 });

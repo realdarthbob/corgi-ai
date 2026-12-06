@@ -8,6 +8,6 @@ export const indexingStateSchema = z.object({
 
 export const IndexingState = new StateSchema({
   messages: MessagesValue,
-  indexingResult: indexingResultSchema.optional(),
+  indexingResults: z.array(indexingResultSchema).optional(),
   ...indexingStateSchema.shape
 });
